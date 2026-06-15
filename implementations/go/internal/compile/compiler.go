@@ -2,17 +2,14 @@ package compile
 
 import "context"
 
-// Pass is a single compilation pass.
-// The 5-Pass compiler runs passes sequentially:
+// Pass is a single compilation pass in the 3-Pass pipeline:
 //
-//   1. IngestPass   — normalize & deduplicate raw documents
-//   2. ExtractPass  — entity/relation extraction via LLM
-//   3. ResolvePass  — entity deduplication & cross-referencing
-//   4. CompilePass  — generate wiki pages from resolved entities
-//   5. IndexPass    — index compiled pages for retrieval
+//   1. IngestPass  — normalize, deduplicate, chunk raw documents
+//   2. EnrichPass  — entity/relation extraction + conflict resolution (optional, requires LLM)
+//   3. IndexPass   — index compiled pages into retrieval backend
 //
 // Each pass receives the output of the previous pass.
-// This design allows custom passes to be inserted.
+// EnrichPass is optional: when skip_enrich=true, the pipeline runs Ingest→Index only.
 type Pass interface {
 	// Name returns the pass identifier.
 	Name() string
@@ -24,9 +21,9 @@ type Pass interface {
 type PassInput struct {
 	// Documents from the previous pass (or raw documents for pass 1).
 	Documents []Document
-	// Entities extracted so far.
+	// Entities extracted so far (populated by EnrichPass).
 	Entities []Entity
-	// Relations extracted so far.
+	// Relations extracted so far (populated by EnrichPass).
 	Relations []Relation
 	// Options for this compilation run.
 	Options Options
@@ -55,50 +52,78 @@ type Document struct {
 
 // Entity represents an extracted entity.
 type Entity struct {
-	ID         string
-	Name       string
-	Type       string
-	Confidence float64
-	SourceIDs  []string // which documents mention this entity
-	Properties map[string]string
+	ID          string
+	Name        string
+	Type        string
+	Confidence  float64
+	SourceIDs   []string // which documents mention this entity
+	Properties  map[string]string
+	Aliases     []string
+	Collection  string
+	SourceCount int // number of sources mentioning this entity
 }
 
 // Relation represents a relation between entities.
 type Relation struct {
-	SourceID     string
-	TargetID     string
-	RelationType string
+	SourceID     string  // source entity ID
+	TargetID     string  // target entity ID
+	RelationType string  // e.g. "related_to", "part_of", "contradicts"
 	Confidence   float64
-	SourceID_    string // source document
+	DocID        string  // source document ID
 }
 
-// Options controls the compilation behavior.
+// Options controls the compilation behavior (aligned with CompileOptions proto).
 type Options struct {
-	ExtractEntities          bool
-	GenerateWiki             bool
-	ResolveRefs              bool
-	LLMModel                string
+	// Whether to run Enrich pass. If false, pipeline is Ingest→Index only (zero LLM cost).
+	EnableEnrich bool
+	// LLM model for enrichment.
+	LLMModel string
+	// Confidence threshold for entity extraction (0-1, default: 0.7).
 	EntityConfidenceThreshold float64
-	ConceptSourceThreshold  int // min sources before standalone page (default: 2)
-	ConflictStrategy         string // "merge", "keep_both", "flag"
+	// Concept threshold: min sources before standalone page (default: 2).
+	ConceptSourceThreshold int
+	// Conflict resolution strategy: "merge", "keep_both", "flag".
+	ConflictStrategy string
+	// Maximum relation depth for entity graph traversal.
+	MaxRelationDepth int
 }
 
-// Compiler runs the 5-Pass compilation pipeline.
+// DefaultOptions returns sensible defaults.
+func DefaultOptions() Options {
+	return Options{
+		EnableEnrich:              true,
+		LLMModel:                  "gpt-4",
+		EntityConfidenceThreshold: 0.7,
+		ConceptSourceThreshold:    2,
+		ConflictStrategy:          "merge",
+		MaxRelationDepth:          3,
+	}
+}
+
+// LLMClient is the interface for LLM calls during enrichment.
+type LLMClient interface {
+	// ExtractEntities extracts entities and relations from a document.
+	ExtractEntities(ctx context.Context, text string) ([]Entity, []Relation, error)
+	// ResolveConflict resolves conflicting facts between entities.
+	ResolveConflict(ctx context.Context, entities []Entity) (string, error)
+}
+
+// Compiler runs the 3-Pass compilation pipeline.
 type Compiler struct {
 	passes []Pass
 }
 
-// NewCompiler creates a compiler with the standard 5 passes.
-func NewCompiler(llm LLMClient) *Compiler {
-	return &Compiler{
-		passes: []Pass{
-			&IngestPass{},
-			&ExtractPass{llm: llm},
-			&ResolvePass{},
-			&CompilePass{llm: llm},
-			&IndexPass{},
-		},
+// NewCompiler creates a compiler with the standard 3 passes.
+// If enableEnrich is false, only IngestPass and IndexPass are registered.
+func NewCompiler(llm LLMClient, opts Options) *Compiler {
+	passes := []Pass{
+		&IngestPass{},
 	}
+	if opts.EnableEnrich {
+		passes = append(passes, &EnrichPass{llm: llm, opts: opts})
+	}
+	passes = append(passes, &IndexPass{})
+	return &Compiler{passes: passes}
 }
 
 // NewCompilerWithPasses creates a compiler with custom passes.
@@ -119,103 +144,12 @@ func (c *Compiler) Run(ctx context.Context, input *PassInput) (*PassOutput, erro
 		}
 		// Feed output into next pass.
 		current = &PassInput{
-			Documents: output.Documents,
-			Entities:  output.Entities,
-			Relations: output.Relations,
-			Options:   input.Options,
+			Documents:  output.Documents,
+			Entities:   output.Entities,
+			Relations:  output.Relations,
+			Options:    input.Options,
 			Collection: input.Collection,
 		}
 	}
 	return output, nil
-}
-
-// LLMClient is the interface for LLM calls during compilation.
-type LLMClient interface {
-	ExtractEntities(ctx context.Context, text string) ([]Entity, error)
-	GenerateWiki(ctx context.Context, entity Entity, docs []Document) (string, error)
-	ResolveConflict(ctx context.Context, entities []Entity) (string, error)
-}
-
-// ---- Standard Passes (stubs) ----
-
-type IngestPass struct{}
-
-func (p *IngestPass) Name() string { return "ingest" }
-func (p *IngestPass) Execute(_ context.Context, input *PassInput) (*PassOutput, error) {
-	// Normalize and deduplicate documents.
-	return &PassOutput{
-		Documents: input.Documents,
-		Processed: len(input.Documents),
-	}, nil
-}
-
-type ExtractPass struct {
-	llm LLMClient
-}
-
-func (p *ExtractPass) Name() string { return "extract" }
-func (p *ExtractPass) Execute(ctx context.Context, input *PassInput) (*PassOutput, error) {
-	if !input.Options.ExtractEntities {
-		return &PassOutput{Documents: input.Documents}, nil
-	}
-	var allEntities []Entity
-	var allRelations []Relation
-	for _, doc := range input.Documents {
-		entities, err := p.llm.ExtractEntities(ctx, doc.Content)
-		if err != nil {
-			continue
-		}
-		for i := range entities {
-			entities[i].SourceIDs = append(entities[i].SourceIDs, doc.ID)
-		}
-		allEntities = append(allEntities, entities...)
-		// TODO: extract relations from document context.
-	}
-	return &PassOutput{
-		Documents: input.Documents,
-		Entities:  append(input.Entities, allEntities...),
-		Relations: append(input.Relations, allRelations...),
-		Processed: len(input.Documents),
-	}, nil
-}
-
-type ResolvePass struct{}
-
-func (p *ResolvePass) Name() string { return "resolve" }
-func (p *ResolvePass) Execute(_ context.Context, input *PassInput) (*PassOutput, error) {
-	// Entity deduplication and cross-referencing.
-	return &PassOutput{
-		Documents: input.Documents,
-		Entities:  input.Entities,
-		Relations: input.Relations,
-	}, nil
-}
-
-type CompilePass struct {
-	llm LLMClient
-}
-
-func (p *CompilePass) Name() string { return "compile" }
-func (p *CompilePass) Execute(_ context.Context, input *PassInput) (*PassOutput, error) {
-	if !input.Options.GenerateWiki {
-		return &PassOutput{Documents: input.Documents, Entities: input.Entities}, nil
-	}
-	// Generate wiki pages for entities meeting the concept threshold.
-	return &PassOutput{
-		Documents: input.Documents,
-		Entities:  input.Entities,
-		Relations: input.Relations,
-	}, nil
-}
-
-type IndexPass struct{}
-
-func (p *IndexPass) Name() string { return "index" }
-func (p *IndexPass) Execute(_ context.Context, input *PassInput) (*PassOutput, error) {
-	// Index compiled pages for retrieval.
-	return &PassOutput{
-		Documents: input.Documents,
-		Entities:  input.Entities,
-		Relations: input.Relations,
-	}, nil
 }

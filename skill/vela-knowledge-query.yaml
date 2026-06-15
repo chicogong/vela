@@ -1,0 +1,66 @@
+# Vela Knowledge Query Skill
+# Declarative skill definition for AI Agent platforms.
+# Compatible with: WorkBuddy, Claude Desktop, LangChain, CrewAI, AutoGPT
+
+name: vela-knowledge-query
+version: "0.1.0"
+description: |
+  Search compiled knowledge via Vela's hybrid retrieval engine.
+  Supports BM25, kNN, and hybrid search modes with optional entity graph expansion.
+  Use this skill when the user needs to find information in a knowledge base.
+
+author: chicogong
+tags: [retrieval, search, knowledge-base, hybrid, mcp]
+
+tools:
+  - name: vela-find
+    description: Search compiled knowledge and traverse entity graph.
+    parameters:
+      query:
+        type: string
+        required: true
+        description: The search query text.
+      collection:
+        type: string
+        required: true
+        description: The collection to search in.
+      mode:
+        type: string
+        required: false
+        default: hybrid
+        enum: [hybrid, bm25, knn]
+        description: Search mode — hybrid (BM25+kNN+RRF), bm25 (keyword only), or knn (vector only).
+      top_k:
+        type: integer
+        required: false
+        default: 10
+        description: Maximum number of results.
+      expand_entities:
+        type: boolean
+        required: false
+        default: false
+        description: Expand related entities via N-hop graph traversal.
+      relation_depth:
+        type: integer
+        required: false
+        default: 2
+        description: Max hop depth for entity expansion (1-5).
+
+examples:
+  - user: "What are the key features of knowledge compilation?"
+    tool: vela-find
+    arguments:
+      query: "knowledge compilation features"
+      collection: "wiki"
+      mode: hybrid
+      top_k: 5
+      expand_entities: true
+      relation_depth: 2
+
+  - user: "Find documents about entity relationships"
+    tool: vela-find
+    arguments:
+      query: "entity relationship graph traversal"
+      collection: "docs"
+      mode: bm25
+      top_k: 10

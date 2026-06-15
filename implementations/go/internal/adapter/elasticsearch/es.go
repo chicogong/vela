@@ -3,7 +3,7 @@ package elasticsearch
 import (
 	"context"
 
-	"github.com/vela-search/vela/internal/adapter"
+	"github.com/chicogong/vela/internal/adapter"
 )
 
 // Adapter implements the storage adapter for Elasticsearch 8.14+.

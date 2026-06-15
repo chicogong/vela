@@ -3,7 +3,7 @@ package ingest
 import (
 	"context"
 
-	"github.com/vela-search/vela/internal/adapter"
+	"github.com/chicogong/vela/internal/adapter"
 )
 
 // Pipeline processes document ingestion through a series of steps.

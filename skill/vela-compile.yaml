@@ -1,0 +1,104 @@
+# Vela Knowledge Compilation Skill
+# Declarative skill definition for AI Agent platforms.
+
+name: vela-compile
+version: "0.1.0"
+description: |
+  Compile raw documents into structured, searchable knowledge via Vela's 3-Pass pipeline.
+  Ingest → Enrich (optional) → Index.
+  Set enable_enrich=false for zero-LLM-cost compilation (Ingest+Index only).
+  Use this skill when the user wants to add and compile new knowledge.
+
+author: chicogong
+tags: [compilation, knowledge-base, enrich, entity-extraction, mcp]
+
+tools:
+  - name: vela-store
+    description: Ingest documents into a Vela collection.
+    parameters:
+      collection:
+        type: string
+        required: true
+        description: Target collection name.
+      documents:
+        type: array
+        required: true
+        description: Documents to ingest. Each must have id and content.
+        items:
+          type: object
+          properties:
+            id:
+              type: string
+              description: Unique document ID.
+            content:
+              type: string
+              description: Document text content.
+            source:
+              type: string
+              description: Source identifier for multi-source tracking.
+      upsert:
+        type: boolean
+        required: false
+        default: true
+        description: Update if document already exists.
+      auto_embed:
+        type: boolean
+        required: false
+        default: true
+        description: Compute embeddings server-side.
+
+  - name: vela-compile
+    description: Trigger 3-Pass knowledge compilation.
+    parameters:
+      collection:
+        type: string
+        required: true
+        description: Collection to compile.
+      enable_enrich:
+        type: boolean
+        required: false
+        default: true
+        description: Run Enrich pass (entity extraction + conflict resolution). Set false for zero LLM cost.
+      conflict_strategy:
+        type: string
+        required: false
+        default: merge
+        enum: [merge, keep_both, flag]
+        description: How to resolve multi-source knowledge conflicts.
+      full_recompile:
+        type: boolean
+        required: false
+        default: false
+        description: Full recompile vs incremental.
+
+examples:
+  - user: "Add these papers to the research collection and compile them"
+    steps:
+      - tool: vela-store
+        arguments:
+          collection: "research"
+          documents:
+            - id: "paper-001"
+              content: "Knowledge compilation transforms raw documents..."
+              source: "arxiv"
+          upsert: true
+          auto_embed: true
+      - tool: vela-compile
+        arguments:
+          collection: "research"
+          enable_enrich: true
+          conflict_strategy: merge
+
+  - user: "Quick-index these docs without LLM processing"
+    steps:
+      - tool: vela-store
+        arguments:
+          collection: "fast-index"
+          documents:
+            - id: "doc-001"
+              content: "Quick content for keyword search"
+          auto_embed: false
+      - tool: vela-compile
+        arguments:
+          collection: "fast-index"
+          enable_enrich: false

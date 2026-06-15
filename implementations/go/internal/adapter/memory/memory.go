@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/vela-search/vela/internal/adapter"
+	"github.com/chicogong/vela/internal/adapter"
 )
 
 // Adapter is an in-memory storage adapter for testing.

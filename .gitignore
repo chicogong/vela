@@ -8,6 +8,11 @@ implementations/go/vendor/
 # Protobuf generated
 implementations/go/pkg/api/
 
+# SQLite
+*.db
+*.db-wal
+*.db-shm
+
 # IDE
 .idea/
 .vscode/
@@ -19,3 +24,6 @@ Thumbs.db
 
 # Docker
 docker/es_data/
+
+# MCP
+mcp/tmp/

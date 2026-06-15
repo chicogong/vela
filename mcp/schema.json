@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vela MCP Tools",
+  "description": "Three MCP tools exposed by Vela for AI Agent self-discovery and invocation.",
+  "tools": [
+    {
+      "name": "vela-store",
+      "description": "Ingest documents into a Vela collection. Supports auto-embedding and upsert mode.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "collection": { "type": "string", "description": "Target collection name" },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "content": { "type": "string" },
+                "source": { "type": "string" }
+              },
+              "required": ["id", "content"]
+            }
+          },
+          "upsert": { "type": "boolean", "description": "Update if exists (default: true)" },
+          "auto_embed": { "type": "boolean", "description": "Compute embeddings server-side (default: true)" }
+        },
+        "required": ["collection", "documents"]
+      }
+    },
+    {
+      "name": "vela-compile",
+      "description": "Trigger 3-Pass knowledge compilation on a collection. Ingest→Enrich(optional)→Index. Set enable_enrich=false for zero-LLM-cost compilation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "collection": { "type": "string", "description": "Collection to compile" },
+          "enable_enrich": { "type": "boolean", "description": "Run Enrich pass (entity extraction + conflict resolution). Default: true" },
+          "conflict_strategy": {
+            "type": "string",
+            "enum": ["merge", "keep_both", "flag"],
+            "description": "How to resolve multi-source conflicts. Default: merge"
+          },
+          "full_recompile": { "type": "boolean", "description": "Full recompile vs incremental. Default: false" }
+        },
+        "required": ["collection"]
+      }
+    },
+    {
+      "name": "vela-find",
+      "description": "Search compiled knowledge and traverse entity graph. Supports hybrid (BM25+kNN), BM25-only, and kNN-only modes. Optionally expand related entities via N-hop traversal.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "Search query text" },
+          "collection": { "type": "string", "description": "Collection to search" },
+          "mode": {
+            "type": "string",
+            "enum": ["hybrid", "bm25", "knn"],
+            "description": "Search mode. Default: hybrid"
+          },
+          "top_k": { "type": "integer", "description": "Max results. Default: 10" },
+          "expand_entities": { "type": "boolean", "description": "Expand related entities via graph traversal. Default: false" },
+          "relation_depth": { "type": "integer", "description": "Max hop depth for entity expansion. Default: 2, max: 5" }
+        },
+        "required": ["query", "collection"]
+      }
+    }
+  ]
+}

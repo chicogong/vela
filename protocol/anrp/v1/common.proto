@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package anrp.v1;
 
-option go_package = "github.com/vela-search/vela/api/v1";
+option go_package = "github.com/chicogong/vela/api/v1";
 
 // ============================================================
 // ANRP v0.1 — AI-Native Retrieval Protocol
@@ -43,14 +43,15 @@ enum EntityType {
   ENTITY_TYPE_ORGANIZATION = 5;
 }
 
-// Compile phase.
+// Compile phase (3-Pass pipeline).
 enum CompilePhase {
   COMPILE_PHASE_UNSPECIFIED = 0;
+  // Pass 1: normalize, deduplicate, chunk raw documents.
   COMPILE_PHASE_INGEST = 1;
-  COMPILE_PHASE_EXTRACT = 2;
-  COMPILE_PHASE_RESOLVE = 3;
-  COMPILE_PHASE_COMPILE = 4;
-  COMPILE_PHASE_INDEX = 5;
+  // Pass 2: entity/relation extraction + conflict resolution (optional, requires LLM).
+  COMPILE_PHASE_ENRICH = 2;
+  // Pass 3: index compiled pages into retrieval backend.
+  COMPILE_PHASE_INDEX = 3;
 }
 
 // Conflict resolution strategy for multi-source compilation.

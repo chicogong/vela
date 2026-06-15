@@ -4,7 +4,7 @@ import (
 	"context"
 	"math"
 
-	"github.com/vela-search/vela/internal/adapter"
+	"github.com/chicogong/vela/internal/adapter"
 )
 
 // Strategy is a search strategy interface.

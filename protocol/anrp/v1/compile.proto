@@ -2,12 +2,12 @@ syntax = "proto3";
 
 package anrp.v1;
 
-option go_package = "github.com/vela-search/vela/api/v1";
+option go_package = "github.com/chicogong/vela/api/v1";
 
 import "anrp/v1/common.proto";
 
 // ============================================================
-// CompileService — Knowledge compilation (LLM Wiki)
+// CompileService — Knowledge compilation (3-Pass pipeline)
 // ============================================================
 
 service CompileService {
@@ -39,11 +39,11 @@ message CompileStatus {
   // Total documents to process.
   int64 docs_total = 4;
 
-  // Number of entities extracted.
-  int64 entities_extracted = 5;
+  // Number of entities enriched.
+  int64 entities_enriched = 5;
 
-  // Number of wiki pages generated.
-  int64 wiki_pages_generated = 6;
+  // Number of compiled pages generated.
+  int64 pages_generated = 6;
 
   // Timestamp when compilation started (Unix ms).
   int64 started_at = 7;
@@ -71,27 +71,25 @@ message TriggerCompileRequest {
 }
 
 message CompileOptions {
-  // Whether to extract entities.
-  bool extract_entities = 1;
+  // Whether to run Enrich pass (entity extraction + conflict resolution).
+  // If false, pipeline runs Ingest→Index only (zero LLM cost).
+  bool enable_enrich = 1;
 
-  // Whether to generate wiki pages.
-  bool generate_wiki = 2;
+  // LLM model to use for enrichment.
+  string llm_model = 2;
 
-  // Whether to resolve cross-references.
-  bool resolve_refs = 3;
-
-  // LLM model to use for compilation.
-  string llm_model = 4;
-
-  // Confidence threshold for entity extraction.
-  double entity_confidence_threshold = 5;
+  // Confidence threshold for entity extraction (0-1, default: 0.7).
+  double entity_confidence_threshold = 3;
 
   // Concept threshold: minimum source count before creating
   // a standalone wiki page (default: 2).
-  int32 concept_source_threshold = 6;
+  int32 concept_source_threshold = 4;
 
-  // Conflict resolution strategy.
-  ConflictStrategy conflict_strategy = 7;
+  // Conflict resolution strategy for multi-source knowledge.
+  ConflictStrategy conflict_strategy = 5;
+
+  // Maximum relation depth for entity graph traversal during enrichment.
+  int32 max_relation_depth = 6;
 }
 
 message TriggerCompileResponse {

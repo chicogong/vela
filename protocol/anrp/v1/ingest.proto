@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package anrp.v1;
 
-option go_package = "github.com/vela-search/vela/api/v1";
+option go_package = "github.com/chicogong/vela/api/v1";
 
 import "anrp/v1/common.proto";
 

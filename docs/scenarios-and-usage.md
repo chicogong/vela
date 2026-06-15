@@ -340,7 +340,7 @@ curl http://localhost:8080/v1/entities/entity-transformer?relation_depth=2
 ### 3.5 gRPC 调用（高性能场景）
 
 ```go
-import anrp "github.com/vela-search/vela/pkg/api/anrp/v1"
+import anrp "github.com/chicogong/vela/pkg/api/anrp/v1"
 
 conn, _ := grpc.Dial("localhost:50051", grpc.WithInsecure())
 client := anrp.NewSearchServiceClient(conn)

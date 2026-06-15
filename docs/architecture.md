@@ -264,7 +264,7 @@ Vela 提供 YAML 格式的 Skill 定义，兼容主流 Agent 平台：
 name: vela-knowledge-query
 version: "1.0"
 description: Query compiled knowledge and entity relationships
-author: vela-search
+author: chicogong
 tools:
   - name: vela-store
     description: Store documents into Vela for compilation and retrieval

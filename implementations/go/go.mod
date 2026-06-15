@@ -1,4 +1,4 @@
-module github.com/vela-search/vela
+module github.com/chicogong/vela
 
 go 1.22
 

@@ -9,10 +9,12 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/vela-search/vela/internal/adapter"
-	"github.com/vela-search/vela/internal/adapter/memory"
-	"github.com/vela-search/vela/internal/config"
-	"github.com/vela-search/vela/internal/search"
+	"github.com/chicogong/vela/internal/adapter"
+	"github.com/chicogong/vela/internal/adapter/memory"
+	"github.com/chicogong/vela/internal/config"
+	"github.com/chicogong/vela/internal/entity"
+	mcpserver "github.com/chicogong/vela/mcp"
+	"github.com/chicogong/vela/internal/search"
 )
 
 func main() {
@@ -31,6 +33,9 @@ func main() {
 
 	// Create search engine.
 	engine := search.NewHybridEngine(&search.NoopReranker{})
+
+	// Create entity graph.
+	graph := entity.NewGraph()
 
 	// Start gRPC listener.
 	grpcLis, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Server.GRPCPort))
@@ -63,9 +68,24 @@ func main() {
 	log.Printf("  gRPC: :%d", cfg.Server.GRPCPort)
 	log.Printf("  HTTP: :%d", cfg.Server.HTTPPort)
 	log.Printf("  Storage: %s", cfg.Storage.Type)
+	log.Printf("  MCP: %v (transport: %s)", cfg.MCP.Enabled, cfg.MCP.Transport)
+	log.Printf("  Entity Graph: persist=%v max_hops=%d", cfg.EntityGraph.Persist, cfg.EntityGraph.MaxHops)
 
-	_ = engine
-	_ = storageAdapter
+	// Start MCP server if enabled.
+	if cfg.MCP.Enabled {
+		mcpSrv := mcpserver.NewServer(engine, storageAdapter, graph)
+		switch cfg.MCP.Transport {
+		case "stdio":
+			go func() {
+				if err := mcpSrv.ServeStdio(); err != nil {
+					log.Printf("MCP stdio server error: %v", err)
+				}
+			}()
+		default:
+			log.Printf("MCP transport %s not yet implemented", cfg.MCP.Transport)
+		}
+	}
+
 	_ = grpcLis
 	_ = httpLis
 

@@ -309,7 +309,7 @@ vela/
 │       ├── cmd/vela/main.go           # 服务入口
 │       ├── internal/
 │       │   ├── compile/              # L3 知识编译
-│       │   │   ├── pipeline.go        # 3-Pass Pipeline
+│       │   │   ├── compiler.go        # 3-Pass Pipeline + Pass interface
 │       │   │   ├── ingest_pass.go     # Pass 1: 归一化+分块
 │       │   │   ├── enrich_pass.go     # Pass 2: 实体提取(可选)
 │       │   │   └── index_pass.go      # Pass 3: 写入检索后端
