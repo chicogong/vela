@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package anrp.v1;
+
+option go_package = "github.com/vela-search/vela/api/v1";
+
+import "anrp/v1/common.proto";
+
+// ============================================================
+// SearchService — Unified search entry point
+// ============================================================
+
+service SearchService {
+  // Perform a search across the knowledge base.
+  rpc Search(SearchRequest) returns (SearchResponse);
+  // Get autocomplete/suggestion results.
+  rpc Suggest(SuggestRequest) returns (SuggestResponse);
+}
+
+// -----------------------------------------------------------
+// Search
+// -----------------------------------------------------------
+
+message SearchRequest {
+  // The search query text.
+  string query = 1;
+
+  // Collection(s) to search in.
+  repeated string collections = 2;
+
+  // Search mode: HYBRID, BM25, or KNN.
+  SearchMode mode = 3;
+
+  // Maximum number of results to return.
+  int32 top_k = 4;
+
+  // Filters to narrow results.
+  repeated Filter filters = 5;
+
+  // Reranker to apply after initial retrieval.
+  RerankerType reranker = 6;
+
+  // Minimum relevance score threshold.
+  double min_score = 7;
+
+  // Whether to include document content in results.
+  bool include_content = 8;
+
+  // Whether to include highlights.
+  bool include_highlights = 9;
+
+  // RRF rank constant (default: 60).
+  int32 rrf_k = 10;
+
+  // Number of candidates to fetch per strategy before fusion.
+  int32 candidates_per_strategy = 11;
+
+  // Optional: override query embedding (skip server-side embedding).
+  repeated float query_embedding = 12;
+}
+
+message SearchResponse {
+  // Ranked search results.
+  repeated SearchResult results = 1;
+
+  // Total number of matches (approximate).
+  int64 total = 2;
+
+  // Time taken in milliseconds.
+  int64 took_ms = 3;
+
+  // Which strategies were used.
+  repeated string strategies_used = 4;
+
+  // Reranker applied (if any).
+  RerankerType reranker_applied = 5;
+
+  // Any warnings (e.g. partial results).
+  repeated string warnings = 6;
+}
+
+// -----------------------------------------------------------
+// Suggest
+// -----------------------------------------------------------
+
+message SuggestRequest {
+  // Partial query text.
+  string prefix = 1;
+
+  // Collection to search in.
+  string collection = 2;
+
+  // Maximum suggestions to return.
+  int32 limit = 3;
+}
+
+message SuggestResponse {
+  // Suggestion entries.
+  repeated Suggestion suggestions = 1;
+}
+
+message Suggestion {
+  // The suggested text.
+  string text = 1;
+  // Score/confidence.
+  double score = 2;
+  // Type of suggestion (keyword, phrase, entity).
+  string type = 3;
+}

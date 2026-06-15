@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package anrp.v1;
+
+option go_package = "github.com/vela-search/vela/api/v1";
+
+import "anrp/v1/common.proto";
+
+// ============================================================
+// EntityService — Entity graph & semantic layer
+// ============================================================
+
+service EntityService {
+  // Query entities with filters.
+  rpc QueryEntities(EntityQuery) returns (EntityQueryResponse);
+  // Get a single entity by ID with its relations.
+  rpc GetEntity(GetEntityRequest) returns (GetEntityResponse);
+}
+
+// -----------------------------------------------------------
+// QueryEntities
+// -----------------------------------------------------------
+
+message EntityQuery {
+  // Collection to query.
+  string collection = 1;
+
+  // Filter by entity type.
+  EntityType type = 2;
+
+  // Filter by name (prefix match).
+  string name_prefix = 3;
+
+  // Minimum confidence threshold.
+  double min_confidence = 4;
+
+  // Minimum source count (concept threshold).
+  int32 min_source_count = 5;
+
+  // Maximum results.
+  int32 limit = 6;
+
+  // Offset for pagination.
+  int32 offset = 7;
+}
+
+message EntityQueryResponse {
+  // Matching entities.
+  repeated Entity entities = 1;
+
+  // Total matching count.
+  int64 total = 2;
+}
+
+// -----------------------------------------------------------
+// GetEntity
+// -----------------------------------------------------------
+
+message GetEntityRequest {
+  // Entity ID.
+  string id = 1;
+
+  // Whether to include relations.
+  bool include_relations = 2;
+
+  // Maximum depth for relation traversal.
+  int32 relation_depth = 3;
+
+  // Filter relations by type.
+  repeated string relation_types = 4;
+}
+
+message GetEntityResponse {
+  // The entity.
+  Entity entity = 1;
+
+  // Outgoing relations from this entity.
+  repeated EntityRelation outgoing = 2;
+
+  // Incoming relations to this entity.
+  repeated EntityRelation incoming = 3;
+
+  // Related entities (populated if include_relations is true).
+  repeated Entity related_entities = 4;
+}

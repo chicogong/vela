@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package anrp.v1;
+
+option go_package = "github.com/vela-search/vela/api/v1";
+
+import "anrp/v1/common.proto";
+
+// ============================================================
+// CompileService — Knowledge compilation (LLM Wiki)
+// ============================================================
+
+service CompileService {
+  // Get compilation status.
+  rpc GetStatus(CompileStatusRequest) returns (CompileStatus);
+  // Trigger a compilation run.
+  rpc TriggerCompile(TriggerCompileRequest) returns (TriggerCompileResponse);
+}
+
+// -----------------------------------------------------------
+// GetStatus
+// -----------------------------------------------------------
+
+message CompileStatusRequest {
+  // Filter by collection.
+  string collection = 1;
+}
+
+message CompileStatus {
+  // Current compile phase.
+  CompilePhase phase = 1;
+
+  // Progress percentage (0-100).
+  int32 progress = 2;
+
+  // Number of documents processed.
+  int64 docs_processed = 3;
+
+  // Total documents to process.
+  int64 docs_total = 4;
+
+  // Number of entities extracted.
+  int64 entities_extracted = 5;
+
+  // Number of wiki pages generated.
+  int64 wiki_pages_generated = 6;
+
+  // Timestamp when compilation started (Unix ms).
+  int64 started_at = 7;
+
+  // Timestamp when last compilation completed (Unix ms).
+  int64 last_completed_at = 8;
+
+  // Any errors encountered.
+  repeated ErrorDetail errors = 9;
+}
+
+// -----------------------------------------------------------
+// TriggerCompile
+// -----------------------------------------------------------
+
+message TriggerCompileRequest {
+  // Target collection.
+  string collection = 1;
+
+  // Full recompile (vs incremental).
+  bool full_recompile = 2;
+
+  // Compilation options.
+  CompileOptions options = 3;
+}
+
+message CompileOptions {
+  // Whether to extract entities.
+  bool extract_entities = 1;
+
+  // Whether to generate wiki pages.
+  bool generate_wiki = 2;
+
+  // Whether to resolve cross-references.
+  bool resolve_refs = 3;
+
+  // LLM model to use for compilation.
+  string llm_model = 4;
+
+  // Confidence threshold for entity extraction.
+  double entity_confidence_threshold = 5;
+
+  // Concept threshold: minimum source count before creating
+  // a standalone wiki page (default: 2).
+  int32 concept_source_threshold = 6;
+
+  // Conflict resolution strategy.
+  ConflictStrategy conflict_strategy = 7;
+}
+
+message TriggerCompileResponse {
+  // Job ID for tracking.
+  string job_id = 1;
+
+  // Estimated completion time in seconds.
+  int64 estimated_seconds = 2;
+}

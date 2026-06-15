@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package anrp.v1;
+
+option go_package = "github.com/vela-search/vela/api/v1";
+
+// ============================================================
+// ANRP v0.1 — AI-Native Retrieval Protocol
+// Common types shared across all services.
+// ============================================================
+
+// --- Enums ---
+
+// Search mode determines which strategies to use.
+enum SearchMode {
+  SEARCH_MODE_UNSPECIFIED = 0;
+  // Combine BM25 + kNN with RRF fusion.
+  SEARCH_MODE_HYBRID = 1;
+  // BM25 keyword search only.
+  SEARCH_MODE_BM25 = 2;
+  // kNN vector search only.
+  SEARCH_MODE_KNN = 3;
+}
+
+// Reranker type.
+enum RerankerType {
+  RERANKER_TYPE_UNSPECIFIED = 0;
+  // No reranking.
+  RERANKER_TYPE_NONE = 1;
+  // Cross-encoder model (e.g. VenusReranker, bge-reranker).
+  RERANKER_TYPE_CROSS_ENCODER = 2;
+  // LLM-based scoring.
+  RERANKER_TYPE_LLM = 3;
+}
+
+// Entity type for semantic layer.
+enum EntityType {
+  ENTITY_TYPE_UNSPECIFIED = 0;
+  ENTITY_TYPE_PERSON = 1;
+  ENTITY_TYPE_CONCEPT = 2;
+  ENTITY_TYPE_EVENT = 3;
+  ENTITY_TYPE_LOCATION = 4;
+  ENTITY_TYPE_ORGANIZATION = 5;
+}
+
+// Compile phase.
+enum CompilePhase {
+  COMPILE_PHASE_UNSPECIFIED = 0;
+  COMPILE_PHASE_INGEST = 1;
+  COMPILE_PHASE_EXTRACT = 2;
+  COMPILE_PHASE_RESOLVE = 3;
+  COMPILE_PHASE_COMPILE = 4;
+  COMPILE_PHASE_INDEX = 5;
+}
+
+// Conflict resolution strategy for multi-source compilation.
+enum ConflictStrategy {
+  CONFLICT_STRATEGY_UNSPECIFIED = 0;
+  // Identical facts → merge into one.
+  CONFLICT_STRATEGY_MERGE = 1;
+  // Different but not contradictory → keep both.
+  CONFLICT_STRATEGY_KEEP_BOTH = 2;
+  // Directly contradictory → flag for human arbitration.
+  CONFLICT_STRATEGY_FLAG = 3;
+}
+
+// --- Messages ---
+
+// A single document in the knowledge base.
+message Document {
+  // Unique document ID.
+  string id = 1;
+  // Collection this document belongs to.
+  string collection = 2;
+  // Text content.
+  string content = 3;
+  // Pre-computed embedding vector.
+  repeated float embedding = 4;
+  // Arbitrary metadata key-value pairs.
+  map<string, string> metadata = 5;
+  // Source identifier (for multi-source tracking).
+  string source = 6;
+  // Timestamp when the document was created/indexed.
+  int64 created_at = 7;
+  // Timestamp when the document was last updated.
+  int64 updated_at = 8;
+}
+
+// A scored search result.
+message SearchResult {
+  // The matched document.
+  Document document = 1;
+  // Relevance score (higher = more relevant).
+  double score = 2;
+  // Which strategy produced this result.
+  string strategy = 3;
+  // Highlighted text fragments.
+  repeated string highlights = 4;
+}
+
+// An entity in the knowledge graph.
+message Entity {
+  // Unique entity ID.
+  string id = 1;
+  // Entity name/label.
+  string name = 2;
+  // Entity type.
+  EntityType type = 3;
+  // Collection this entity belongs to.
+  string collection = 4;
+  // Confidence score (0-1).
+  double confidence = 5;
+  // Number of source documents mentioning this entity.
+  int32 source_count = 6;
+  // Arbitrary properties.
+  map<string, string> properties = 7;
+  // Aliases for this entity.
+  repeated string aliases = 8;
+}
+
+// A directed relation between two entities.
+message EntityRelation {
+  // Source entity ID.
+  string source_id = 1;
+  // Target entity ID.
+  string target_id = 2;
+  // Relation type (e.g. "related_to", "part_of", "contradicts").
+  string relation_type = 3;
+  // Confidence in this relation.
+  double confidence = 4;
+  // Source document where this relation was found.
+  string source = 5;
+}
+
+// Filter for narrowing search results.
+message Filter {
+  // Field name to filter on.
+  string field = 1;
+  // Filter operator.
+  FilterOp op = 2;
+  // Value to compare against.
+  string value = 3;
+}
+
+enum FilterOp {
+  FILTER_OP_UNSPECIFIED = 0;
+  FILTER_OP_EQ = 1;
+  FILTER_OP_NEQ = 2;
+  FILTER_OP_GT = 3;
+  FILTER_OP_GTE = 4;
+  FILTER_OP_LT = 5;
+  FILTER_OP_LTE = 6;
+  FILTER_OP_IN = 7;
+  FILTER_OP_CONTAINS = 8;
+}
+
+// Error detail.
+message ErrorDetail {
+  string code = 1;
+  string message = 2;
+  map<string, string> details = 3;
+}

@@ -1,0 +1,21 @@
+# Binaries
+bin/
+*.exe
+
+# Go
+implementations/go/vendor/
+
+# Protobuf generated
+implementations/go/pkg/api/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker/es_data/

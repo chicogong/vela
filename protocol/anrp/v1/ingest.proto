@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package anrp.v1;
+
+option go_package = "github.com/vela-search/vela/api/v1";
+
+import "anrp/v1/common.proto";
+
+// ============================================================
+// IngestService — Data ingestion & management
+// ============================================================
+
+service IngestService {
+  // Ingest one or more documents.
+  rpc Ingest(IngestRequest) returns (IngestResponse);
+  // Delete documents by ID or filter.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+}
+
+// -----------------------------------------------------------
+// Ingest
+// -----------------------------------------------------------
+
+message IngestRequest {
+  // Target collection.
+  string collection = 1;
+
+  // Documents to ingest.
+  repeated Document documents = 2;
+
+  // Whether to compute embeddings server-side if not provided.
+  bool auto_embed = 3;
+
+  // Embedding model to use (if auto_embed is true).
+  string embedding_model = 4;
+
+  // Whether to upsert (update if exists, insert if not).
+  bool upsert = 5;
+
+  // Source identifier for multi-source tracking.
+  string source = 6;
+}
+
+message IngestResponse {
+  // Number of documents successfully ingested.
+  int32 ingested = 1;
+
+  // IDs of ingested documents.
+  repeated string ids = 2;
+
+  // Any errors encountered (partial failure).
+  repeated ErrorDetail errors = 3;
+}
+
+// -----------------------------------------------------------
+// Delete
+// -----------------------------------------------------------
+
+message DeleteRequest {
+  // Collection to delete from.
+  string collection = 1;
+
+  // Document IDs to delete.
+  repeated string ids = 2;
+
+  // Alternatively, delete documents matching these filters.
+  repeated Filter filters = 3;
+}
+
+message DeleteResponse {
+  // Number of documents deleted.
+  int32 deleted = 1;
+
+  // Any errors encountered.
+  repeated ErrorDetail errors = 2;
+}

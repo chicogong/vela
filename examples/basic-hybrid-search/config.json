@@ -1,0 +1,16 @@
+{
+  "server": {
+    "grpc_port": 50051,
+    "http_port": 8080
+  },
+  "storage": {
+    "type": "memory"
+  },
+  "search": {
+    "default_mode": "hybrid",
+    "rrf_constant": 60,
+    "default_top_k": 10,
+    "candidates_per_strategy": 100,
+    "reranker_type": "none"
+  }
+}
