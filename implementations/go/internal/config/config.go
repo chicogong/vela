@@ -155,11 +155,11 @@ func DefaultConfig() *Config {
 			Type: "memory",
 		},
 		Search: SearchConfig{
-			DefaultMode:            "hybrid",
-			RRFConstant:            60,
-			DefaultTopK:            10,
-			CandidatesPerStrategy:  100,
-			RerankerType:           "none",
+			DefaultMode:           "hybrid",
+			RRFConstant:           60,
+			DefaultTopK:           10,
+			CandidatesPerStrategy: 100,
+			RerankerType:          "none",
 		},
 		Compile: CompileConfig{
 			EnableEnrich:              true,
@@ -178,9 +178,9 @@ func DefaultConfig() *Config {
 			Model: "gpt-4",
 		},
 		MCP: MCPConfig{
-			Enabled:    true,
-			Transport:  "stdio",
-			Port:       8081,
+			Enabled:   true,
+			Transport: "stdio",
+			Port:      8081,
 		},
 		EntityGraph: EntityGraphConfig{
 			Persist:    false,
@@ -188,8 +188,8 @@ func DefaultConfig() *Config {
 			MaxHops:    3,
 		},
 		CLI: CLIConfig{
-			Server: "",
-			Output: "table",
+			Server:  "",
+			Output:  "table",
 			Verbose: false,
 		},
 	}

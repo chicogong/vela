@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"math"
+	"sort"
 	"strings"
 	"sync"
 
@@ -58,6 +59,12 @@ func (a *Adapter) Search(_ context.Context, req *adapter.SearchRequest) (*adapte
 	if topK <= 0 {
 		topK = 10
 	}
+
+	// Sort by score descending.
+	sort.Slice(results, func(i, j int) bool {
+		return results[i].Score > results[j].Score
+	})
+
 	if len(results) > topK {
 		results = results[:topK]
 	}

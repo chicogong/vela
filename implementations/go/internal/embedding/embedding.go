@@ -22,11 +22,11 @@ type Embedder interface {
 
 // OpenAIEmbedder calls an OpenAI-compatible embedding API.
 type OpenAIEmbedder struct {
-	client   *http.Client
-	baseURL  string
-	apiKey   string
-	model    string
-	dim      int
+	client  *http.Client
+	baseURL string
+	apiKey  string
+	model   string
+	dim     int
 }
 
 // OpenAIConfig holds configuration for the OpenAI embedding client.

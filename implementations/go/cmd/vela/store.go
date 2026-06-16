@@ -34,7 +34,7 @@ func init() {
 	storeCmd.Flags().Bool("no-auto-embed", false, "Disable server-side auto-embedding")
 	storeCmd.Flags().Bool("no-upsert", false, "Skip documents that already exist (default: upsert)")
 
-	storeCmd.MarkFlagRequired("collection")
+	_ = storeCmd.MarkFlagRequired("collection")
 
 	rootCmd.AddCommand(storeCmd)
 }

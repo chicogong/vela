@@ -125,7 +125,7 @@ func TestHandleStore(t *testing.T) {
 			map[string]interface{}{"id": "d1", "content": "hello world", "source": "test"},
 			map[string]interface{}{"id": "d2", "content": "goodbye world", "source": "test"},
 		},
-		"upsert":    true,
+		"upsert":     true,
 		"auto_embed": false,
 	})
 	if err != nil {
@@ -207,8 +207,8 @@ func TestHandleCompile(t *testing.T) {
 	})
 
 	result, err := server.HandleToolCall(context.Background(), "vela-compile", map[string]interface{}{
-		"collection":       "compile-test",
-		"enable_enrich":    false,
+		"collection":        "compile-test",
+		"enable_enrich":     false,
 		"conflict_strategy": "merge",
 	})
 	if err != nil {

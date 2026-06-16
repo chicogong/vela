@@ -23,10 +23,10 @@ type Client interface {
 
 // OpenAIClient calls an OpenAI-compatible chat completions API.
 type OpenAIClient struct {
-	client   *http.Client
-	baseURL  string
-	apiKey   string
-	model    string
+	client  *http.Client
+	baseURL string
+	apiKey  string
+	model   string
 }
 
 // OpenAIConfig holds configuration for the OpenAI client.
@@ -171,11 +171,11 @@ func (c *CompileLLMClient) ExtractEntities(ctx context.Context, text string) ([]
 
 	var extracted struct {
 		Entities []struct {
-			ID          string   `json:"id"`
-			Name        string   `json:"name"`
-			Type        string   `json:"type"`
-			Confidence  float64  `json:"confidence"`
-			Aliases     []string `json:"aliases"`
+			ID         string   `json:"id"`
+			Name       string   `json:"name"`
+			Type       string   `json:"type"`
+			Confidence float64  `json:"confidence"`
+			Aliases    []string `json:"aliases"`
 		} `json:"entities"`
 		Relations []struct {
 			SourceID     string  `json:"source_id"`

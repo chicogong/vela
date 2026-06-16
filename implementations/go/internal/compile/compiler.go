@@ -4,9 +4,9 @@ import "context"
 
 // Pass is a single compilation pass in the 3-Pass pipeline:
 //
-//   1. IngestPass  — normalize, deduplicate, chunk raw documents
-//   2. EnrichPass  — entity/relation extraction + conflict resolution (optional, requires LLM)
-//   3. IndexPass   — index compiled pages into retrieval backend
+//  1. IngestPass  — normalize, deduplicate, chunk raw documents
+//  2. EnrichPass  — entity/relation extraction + conflict resolution (optional, requires LLM)
+//  3. IndexPass   — index compiled pages into retrieval backend
 //
 // Each pass receives the output of the previous pass.
 // EnrichPass is optional: when skip_enrich=true, the pipeline runs Ingest→Index only.
@@ -64,11 +64,11 @@ type Entity struct {
 
 // Relation represents a relation between entities.
 type Relation struct {
-	SourceID     string  // source entity ID
-	TargetID     string  // target entity ID
-	RelationType string  // e.g. "related_to", "part_of", "contradicts"
+	SourceID     string // source entity ID
+	TargetID     string // target entity ID
+	RelationType string // e.g. "related_to", "part_of", "contradicts"
 	Confidence   float64
-	DocID        string  // source document ID
+	DocID        string // source document ID
 }
 
 // Options controls the compilation behavior.

@@ -66,11 +66,13 @@ func runEval(cmd *cobra.Command, args []string) error {
 		compiled := map[string]bool{}
 		for _, q := range dataset.Queries {
 			if !compiled[q.Collection] {
-				c.Compile(ctx, &client.CompileParams{
-					Collection:    q.Collection,
-					EnableEnrich:  true,
+				if _, err := c.Compile(ctx, &client.CompileParams{
+					Collection:       q.Collection,
+					EnableEnrich:     true,
 					ConflictStrategy: "merge",
-				})
+				}); err != nil {
+					fmt.Fprintf(os.Stderr, "compile %s: %v\n", q.Collection, err)
+				}
 				compiled[q.Collection] = true
 			}
 		}

@@ -42,7 +42,7 @@ func TestOutputWriterTable(t *testing.T) {
 		Results: []ScoredDoc{
 			{ID: "doc1", Content: "test content", Score: 0.95, Source: "test"},
 		},
-		Total: 1,
+		Total:           1,
 		RelatedEntities: []string{"entity1"},
 	}
 

@@ -10,8 +10,8 @@ import (
 
 // Dataset is an evaluation dataset.
 type Dataset struct {
-	Name      string
-	Queries   []Query
+	Name    string
+	Queries []Query
 }
 
 // Query is a single evaluation query with relevance judgments.
@@ -26,12 +26,12 @@ type Query struct {
 
 // Metrics holds computed evaluation metrics.
 type Metrics struct {
-	RecallAtK  map[int]float64 // Recall@K for each K
-	NDCGAtK    map[int]float64 // NDCG@K for each K
-	MRR        float64         // Mean Reciprocal Rank
+	RecallAtK    map[int]float64 // Recall@K for each K
+	NDCGAtK      map[int]float64 // NDCG@K for each K
+	MRR          float64         // Mean Reciprocal Rank
 	PrecisionAtK map[int]float64 // Precision@K for each K
-	Hits       int             // queries with at least one relevant result
-	Total      int             // total queries
+	Hits         int             // queries with at least one relevant result
+	Total        int             // total queries
 }
 
 // QueryResult holds evaluation result for a single query.
@@ -63,8 +63,8 @@ func Evaluate(ctx context.Context, c client.Client, dataset *Dataset) (*Evaluati
 		})
 		if err != nil {
 			results = append(results, QueryResult{
-				QueryID:   q.ID,
-				Relevant:  q.RelevantDocs,
+				QueryID:  q.ID,
+				Relevant: q.RelevantDocs,
 			})
 			continue
 		}

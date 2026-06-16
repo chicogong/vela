@@ -36,8 +36,8 @@ func (p *IngestPass) Execute(_ context.Context, input *PassInput) (*PassOutput, 
 
 	return &PassOutput{
 		Documents: valid,
-		Entities:  input.Entities,   // pass through
-		Relations: input.Relations,  // pass through
+		Entities:  input.Entities,  // pass through
+		Relations: input.Relations, // pass through
 		Processed: len(valid),
 	}, nil
 }

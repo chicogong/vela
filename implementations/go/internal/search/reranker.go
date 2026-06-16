@@ -125,14 +125,14 @@ func (r *CrossEncoderReranker) Rerank(ctx context.Context, query string, docs []
 
 	// Reorder documents based on reranker scores
 	type scored struct {
-		doc  adapter.ScoredDoc
+		doc   adapter.ScoredDoc
 		score float64
 	}
 	var ranked []scored
 	for _, result := range rrResp.Results {
 		if result.Index < len(docs) {
 			ranked = append(ranked, scored{
-				doc:  docs[result.Index],
+				doc:   docs[result.Index],
 				score: result.RelevanceScore,
 			})
 		}
@@ -193,8 +193,8 @@ func NewTEIReranker(endpoint string) *TEIReranker {
 }
 
 type teiRerankRequest struct {
-	Query     string   `json:"query"`
-	Texts     []string `json:"texts"`
+	Query string   `json:"query"`
+	Texts []string `json:"texts"`
 }
 
 type teiRerankResponse struct {

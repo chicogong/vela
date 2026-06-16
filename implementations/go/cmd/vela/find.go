@@ -30,7 +30,7 @@ func init() {
 	findCmd.Flags().Bool("expand-entities", false, "Expand related entities via graph traversal")
 	findCmd.Flags().Int("depth", 2, "Max hop depth for entity expansion (max: 5)")
 
-	findCmd.MarkFlagRequired("collection")
+	_ = findCmd.MarkFlagRequired("collection")
 
 	rootCmd.AddCommand(findCmd)
 }

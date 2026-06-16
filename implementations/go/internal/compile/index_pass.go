@@ -70,6 +70,6 @@ func (p *IndexPass) Execute(ctx context.Context, input *PassInput) (*PassOutput,
 		Entities:  input.Entities,
 		Relations: input.Relations,
 		Processed: reindexed,
-		Warnings: warnings,
+		Warnings:  warnings,
 	}, nil
 }

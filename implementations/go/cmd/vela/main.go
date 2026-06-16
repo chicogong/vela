@@ -15,27 +15,27 @@ import (
 // For deeper keys like storage.elasticsearch.addresses, we need BindEnv.
 func bindNestedEnvVars() {
 	// Storage / Elasticsearch
-	viper.BindEnv("storage.elasticsearch.addresses", "VELA_STORAGE_ELASTICSEARCH_ADDRESSES")
-	viper.BindEnv("storage.elasticsearch.username", "VELA_STORAGE_ELASTICSEARCH_USERNAME")
-	viper.BindEnv("storage.elasticsearch.password", "VELA_STORAGE_ELASTICSEARCH_PASSWORD")
-	viper.BindEnv("storage.elasticsearch.index_prefix", "VELA_STORAGE_ELASTICSEARCH_INDEX_PREFIX")
-	viper.BindEnv("storage.elasticsearch.embedding_dim", "VELA_STORAGE_ELASTICSEARCH_EMBEDDING_DIM")
+	_ = viper.BindEnv("storage.elasticsearch.addresses", "VELA_STORAGE_ELASTICSEARCH_ADDRESSES")
+	_ = viper.BindEnv("storage.elasticsearch.username", "VELA_STORAGE_ELASTICSEARCH_USERNAME")
+	_ = viper.BindEnv("storage.elasticsearch.password", "VELA_STORAGE_ELASTICSEARCH_PASSWORD")
+	_ = viper.BindEnv("storage.elasticsearch.index_prefix", "VELA_STORAGE_ELASTICSEARCH_INDEX_PREFIX")
+	_ = viper.BindEnv("storage.elasticsearch.embedding_dim", "VELA_STORAGE_ELASTICSEARCH_EMBEDDING_DIM")
 
 	// Search
-	viper.BindEnv("search.reranker_type", "VELA_SEARCH_RERANKER_TYPE")
-	viper.BindEnv("search.reranker_endpoint", "VELA_SEARCH_RERANKER_ENDPOINT")
-	viper.BindEnv("search.reranker_model", "VELA_SEARCH_RERANKER_MODEL")
-	viper.BindEnv("search.reranker_api_key", "VELA_SEARCH_RERANKER_API_KEY")
+	_ = viper.BindEnv("search.reranker_type", "VELA_SEARCH_RERANKER_TYPE")
+	_ = viper.BindEnv("search.reranker_endpoint", "VELA_SEARCH_RERANKER_ENDPOINT")
+	_ = viper.BindEnv("search.reranker_model", "VELA_SEARCH_RERANKER_MODEL")
+	_ = viper.BindEnv("search.reranker_api_key", "VELA_SEARCH_RERANKER_API_KEY")
 
 	// Entity graph
-	viper.BindEnv("entity_graph.persist", "VELA_ENTITY_GRAPH_PERSIST")
-	viper.BindEnv("entity_graph.sqlite_path", "VELA_ENTITY_GRAPH_SQLITE_PATH")
-	viper.BindEnv("entity_graph.max_hops", "VELA_ENTITY_GRAPH_MAX_HOPS")
+	_ = viper.BindEnv("entity_graph.persist", "VELA_ENTITY_GRAPH_PERSIST")
+	_ = viper.BindEnv("entity_graph.sqlite_path", "VELA_ENTITY_GRAPH_SQLITE_PATH")
+	_ = viper.BindEnv("entity_graph.max_hops", "VELA_ENTITY_GRAPH_MAX_HOPS")
 
 	// LLM
-	viper.BindEnv("llm.base_url", "VELA_LLM_BASE_URL")
-	viper.BindEnv("llm.api_key", "VELA_LLM_API_KEY")
-	viper.BindEnv("llm.model", "VELA_LLM_MODEL")
+	_ = viper.BindEnv("llm.base_url", "VELA_LLM_BASE_URL")
+	_ = viper.BindEnv("llm.api_key", "VELA_LLM_API_KEY")
+	_ = viper.BindEnv("llm.model", "VELA_LLM_MODEL")
 }
 
 var (
@@ -66,9 +66,9 @@ func init() {
 	rootCmd.PersistentFlags().String("output", "table", "output format: table|json")
 	rootCmd.PersistentFlags().Bool("verbose", false, "verbose logging")
 
-	viper.BindPFlag("cli.server", rootCmd.PersistentFlags().Lookup("server"))
-	viper.BindPFlag("cli.output", rootCmd.PersistentFlags().Lookup("output"))
-	viper.BindPFlag("cli.verbose", rootCmd.PersistentFlags().Lookup("verbose"))
+	_ = viper.BindPFlag("cli.server", rootCmd.PersistentFlags().Lookup("server"))
+	_ = viper.BindPFlag("cli.output", rootCmd.PersistentFlags().Lookup("output"))
+	_ = viper.BindPFlag("cli.verbose", rootCmd.PersistentFlags().Lookup("verbose"))
 
 	// Register sub-commands
 	rootCmd.AddCommand(serveCmd)

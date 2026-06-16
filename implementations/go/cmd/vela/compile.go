@@ -27,7 +27,7 @@ func init() {
 	compileCmd.Flags().Bool("no-enrich", false, "Skip Enrich pass (zero LLM cost)")
 	compileCmd.Flags().String("conflict", "merge", "Conflict strategy: merge|keep_both|flag")
 
-	compileCmd.MarkFlagRequired("collection")
+	_ = compileCmd.MarkFlagRequired("collection")
 
 	rootCmd.AddCommand(compileCmd)
 }

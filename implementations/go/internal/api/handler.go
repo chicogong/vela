@@ -51,10 +51,10 @@ func (h *Handler) handleHealth(w http.ResponseWriter, r *http.Request) {
 // ---- Ingest ----
 
 type ingestRequest struct {
-	Collection string           `json:"collection"`
-	Documents  []jsonDocument   `json:"documents"`
-	AutoEmbed  bool             `json:"auto_embed"`
-	Upsert     bool             `json:"upsert"`
+	Collection string         `json:"collection"`
+	Documents  []jsonDocument `json:"documents"`
+	AutoEmbed  bool           `json:"auto_embed"`
+	Upsert     bool           `json:"upsert"`
 }
 
 type jsonDocument struct {
@@ -114,13 +114,13 @@ func (h *Handler) handleIngest(w http.ResponseWriter, r *http.Request) {
 // ---- Search ----
 
 type searchRequest struct {
-	Query          string            `json:"query"`
-	Collection     string            `json:"collection"`
-	Mode           string            `json:"mode,omitempty"`
-	TopK           int               `json:"top_k,omitempty"`
-	ExpandEntities bool              `json:"expand_entities,omitempty"`
-	RelationDepth  int               `json:"relation_depth,omitempty"`
-	Filters        []jsonFilter      `json:"filters,omitempty"`
+	Query          string       `json:"query"`
+	Collection     string       `json:"collection"`
+	Mode           string       `json:"mode,omitempty"`
+	TopK           int          `json:"top_k,omitempty"`
+	ExpandEntities bool         `json:"expand_entities,omitempty"`
+	RelationDepth  int          `json:"relation_depth,omitempty"`
+	Filters        []jsonFilter `json:"filters,omitempty"`
 }
 
 type jsonFilter struct {
@@ -236,7 +236,9 @@ func (h *Handler) handleGetEntity(w http.ResponseWriter, r *http.Request) {
 
 	depth := 2
 	if d := r.URL.Query().Get("relation_depth"); d != "" {
-		fmt.Sscanf(d, "%d", &depth)
+		if _, err := fmt.Sscanf(d, "%d", &depth); err != nil {
+			depth = 2 // default on parse error
+		}
 		if depth > 5 {
 			depth = 5
 		}
@@ -301,16 +303,21 @@ func (h *Handler) handleQueryEntities(w http.ResponseWriter, r *http.Request) {
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		// Response already started; can't change status code.
+		_ = err
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, code string, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	if err := json.NewEncoder(w).Encode(map[string]interface{}{
 		"error": map[string]string{
 			"code":    code,
 			"message": message,
 		},
-	})
+	}); err != nil {
+		_ = err
+	}
 }

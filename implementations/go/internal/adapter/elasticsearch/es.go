@@ -17,21 +17,21 @@ import (
 // Uses the ES REST API directly (zero external dependencies).
 // Supports BM25, kNN, and hybrid search via the Retriever API.
 type Adapter struct {
-	client      *http.Client
-	baseURL     string
-	username    string
-	password    string
-	indexPrefix string
+	client       *http.Client
+	baseURL      string
+	username     string
+	password     string
+	indexPrefix  string
 	embeddingDim int
 }
 
 // Config holds Elasticsearch adapter configuration.
 type Config struct {
-	Addresses     []string
-	Username      string
-	Password      string
-	IndexPrefix   string
-	EmbeddingDim  int
+	Addresses    []string
+	Username     string
+	Password     string
+	IndexPrefix  string
+	EmbeddingDim int
 }
 
 // New creates a new Elasticsearch adapter.
@@ -49,10 +49,10 @@ func New(cfg Config) *Adapter {
 			Timeout: 30 * time.Second,
 		},
 		baseURL:      strings.TrimRight(baseURL, "/"),
-		username:      cfg.Username,
-		password:      cfg.Password,
-		indexPrefix:   cfg.IndexPrefix,
-		embeddingDim:  dim,
+		username:     cfg.Username,
+		password:     cfg.Password,
+		indexPrefix:  cfg.IndexPrefix,
+		embeddingDim: dim,
 	}
 }
 
@@ -234,9 +234,9 @@ func (a *Adapter) buildHybridQuery(req *adapter.SearchRequest, topK, candidates 
 					},
 					map[string]interface{}{
 						"knn": map[string]interface{}{
-							"field":         "embedding",
-							"query_vector":  req.QueryEmbedding,
-							"k":             candidates,
+							"field":          "embedding",
+							"query_vector":   req.QueryEmbedding,
+							"k":              candidates,
 							"num_candidates": candidates,
 						},
 					},
@@ -399,7 +399,7 @@ func (a *Adapter) Delete(ctx context.Context, req *adapter.DeleteRequest) (*adap
 		deleted := 0
 		var bulkResp struct {
 			Items []map[string]struct {
-				Status int `json:"status"`
+				Status int    `json:"status"`
 				Result string `json:"result"`
 			} `json:"items"`
 		}
@@ -515,7 +515,10 @@ func (a *Adapter) ListDocuments(ctx context.Context, collection string, limit in
 
 	// Clean up scroll context to free ES resources
 	if lastScrollID != "" {
-		a.doRequest(ctx, "DELETE", "/_search/scroll", map[string]interface{}{"scroll_id": lastScrollID})
+		if _, _, err := a.doRequest(ctx, "DELETE", "/_search/scroll", map[string]interface{}{"scroll_id": lastScrollID}); err != nil {
+			// Best-effort cleanup; log but don't fail the listing
+			_ = err
+		}
 	}
 
 	return allDocs, nil

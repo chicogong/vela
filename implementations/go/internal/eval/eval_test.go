@@ -71,7 +71,7 @@ func TestMRR(t *testing.T) {
 		relevant  []string
 		expected  float64
 	}{
-		{[]string{"a", "b", "c"}, []string{"a"}, 1.0},      // rank 1
+		{[]string{"a", "b", "c"}, []string{"a"}, 1.0},       // rank 1
 		{[]string{"b", "a", "c"}, []string{"a"}, 0.5},       // rank 2
 		{[]string{"b", "c", "a"}, []string{"a"}, 1.0 / 3.0}, // rank 3
 		{[]string{"b", "c", "d"}, []string{"a"}, 0.0},       // not found

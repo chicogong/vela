@@ -117,8 +117,6 @@ func TestIndexPassReindexError(t *testing.T) {
 	if len(output.Warnings) == 0 {
 		t.Fatal("expected warning for reindex failure")
 	}
-	// Graph update should still proceed
-	if len(updater.addedEntities) != 0 && len(updater.addedRelations) != 0 {
-		// no entities/relations in input, so nothing added — expected
-	}
+	// Graph update should still proceed — no entities/relations in input, so nothing added
+	_ = updater
 }

@@ -11,13 +11,13 @@ import (
 
 // mockAdapter implements adapter.Adapter for testing.
 type mockAdapter struct {
-	docs      map[string][]adapter.Document // collection → docs
-	embeddings map[string][]float64         // doc ID → embedding
+	docs       map[string][]adapter.Document // collection → docs
+	embeddings map[string][]float64          // doc ID → embedding
 }
 
 func newMockAdapter() *mockAdapter {
 	return &mockAdapter{
-		docs:      make(map[string][]adapter.Document),
+		docs:       make(map[string][]adapter.Document),
 		embeddings: make(map[string][]float64),
 	}
 }
@@ -126,8 +126,8 @@ func TestBM25StrategyExecute(t *testing.T) {
 
 	s := &BM25Strategy{}
 	req := &adapter.SearchRequest{
-		Query:                "golang",
-		Collection:           "test",
+		Query:                 "golang",
+		Collection:            "test",
 		CandidatesPerStrategy: 10,
 	}
 	results, err := s.Execute(context.Background(), a, req)
@@ -166,8 +166,8 @@ func TestKNNStrategyWithEmbedding(t *testing.T) {
 
 	s := &KNNStrategy{}
 	req := &adapter.SearchRequest{
-		QueryEmbedding:       make([]float64, 128),
-		Collection:           "test",
+		QueryEmbedding:        make([]float64, 128),
+		Collection:            "test",
 		CandidatesPerStrategy: 10,
 	}
 	results, err := s.Execute(context.Background(), a, req)
@@ -249,11 +249,11 @@ func TestEngineSearchHybrid(t *testing.T) {
 
 	engine := NewHybridEngine(nil)
 	resp, err := engine.Search(context.Background(), a, &adapter.SearchRequest{
-		Query:           "hello",
-		Collection:      "test",
-		Mode:            "hybrid",
-		TopK:            10,
-		QueryEmbedding:  make([]float64, 128),
+		Query:          "hello",
+		Collection:     "test",
+		Mode:           "hybrid",
+		TopK:           10,
+		QueryEmbedding: make([]float64, 128),
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

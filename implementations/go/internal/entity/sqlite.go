@@ -93,8 +93,12 @@ func (s *SQLiteStore) LoadAllEntities() ([]*Entity, error) {
 		if err := rows.Scan(&e.ID, &e.Name, &e.Type, &e.Confidence, &e.SourceCount, &e.Collection, &propsJSON, &aliasesJSON); err != nil {
 			return nil, err
 		}
-		json.Unmarshal([]byte(propsJSON), &e.Properties)
-		json.Unmarshal([]byte(aliasesJSON), &e.Aliases)
+		if err := json.Unmarshal([]byte(propsJSON), &e.Properties); err != nil {
+			return nil, fmt.Errorf("unmarshal properties for %s: %w", e.ID, err)
+		}
+		if err := json.Unmarshal([]byte(aliasesJSON), &e.Aliases); err != nil {
+			return nil, fmt.Errorf("unmarshal aliases for %s: %w", e.ID, err)
+		}
 		entities = append(entities, e)
 	}
 	return entities, rows.Err()

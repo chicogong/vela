@@ -55,9 +55,9 @@ func TestIngestPassPassthrough(t *testing.T) {
 	pass := &IngestPass{}
 
 	output, err := pass.Execute(context.Background(), &PassInput{
-		Documents:  []Document{{ID: "d1", Content: "test"}},
-		Entities:   []Entity{{ID: "e1", Name: "Go"}},
-		Relations:  []Relation{{SourceID: "e1", TargetID: "e2", RelationType: "rel"}},
+		Documents: []Document{{ID: "d1", Content: "test"}},
+		Entities:  []Entity{{ID: "e1", Name: "Go"}},
+		Relations: []Relation{{SourceID: "e1", TargetID: "e2", RelationType: "rel"}},
 	})
 	if err != nil {
 		t.Fatalf("Execute: %v", err)

@@ -61,7 +61,7 @@ func init() {
 	entityQueryCmd.Flags().Int("min-sources", 0, "Minimum source count")
 	entityQueryCmd.Flags().Int("limit", 50, "Maximum results")
 
-	entityQueryCmd.MarkFlagRequired("collection")
+	_ = entityQueryCmd.MarkFlagRequired("collection")
 
 	// entity neighbors flags
 	entityNeighborsCmd.Flags().Int("depth", 2, "Hop depth (max: 5)")

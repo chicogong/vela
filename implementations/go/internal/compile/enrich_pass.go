@@ -141,6 +141,6 @@ func (p *EnrichPass) Execute(ctx context.Context, input *PassInput) (*PassOutput
 		Entities:  allEntities,
 		Relations: allRelations,
 		Processed: len(input.Documents),
-		Warnings: warnings,
+		Warnings:  warnings,
 	}, nil
 }
