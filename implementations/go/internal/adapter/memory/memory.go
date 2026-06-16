@@ -2,15 +2,16 @@ package memory
 
 import (
 	"context"
-	"fmt"
+	"math"
 	"strings"
 	"sync"
 
 	"github.com/chicogong/vela/internal/adapter"
+	"github.com/chicogong/vela/internal/search"
 )
 
 // Adapter is an in-memory storage adapter for testing.
-// NOT for production use.
+// NOT for production use — uses substring matching instead of real BM25.
 type Adapter struct {
 	mu   sync.RWMutex
 	docs map[string]map[string]*adapter.Document // collection → id → doc
@@ -23,7 +24,7 @@ func New() *Adapter {
 	}
 }
 
-func (a *Adapter) Search(ctx context.Context, req *adapter.SearchRequest) (*adapter.SearchResponse, error) {
+func (a *Adapter) Search(_ context.Context, req *adapter.SearchRequest) (*adapter.SearchResponse, error) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
@@ -40,11 +41,14 @@ func (a *Adapter) Search(ctx context.Context, req *adapter.SearchRequest) (*adap
 	case "knn":
 		results = a.knnSearch(collection, req)
 	case "hybrid":
+		// Use Engine-level RRF fusion via search.RRFFuse
 		bm25Results := a.bm25Search(collection, req)
 		knnResults := a.knnSearch(collection, req)
-		// Simple merge: combine and sort by score.
-		// In production, use RRF fusion.
-		results = append(bm25Results, knnResults...)
+		strategyResults := map[string][]adapter.ScoredDoc{
+			"bm25": bm25Results,
+			"knn":  knnResults,
+		}
+		results = search.RRFFuse(strategyResults, 60)
 	default:
 		results = a.bm25Search(collection, req)
 	}
@@ -66,7 +70,7 @@ func (a *Adapter) Search(ctx context.Context, req *adapter.SearchRequest) (*adap
 
 func (a *Adapter) bm25Search(collection map[string]*adapter.Document, req *adapter.SearchRequest) []adapter.ScoredDoc {
 	// Simple substring matching for testing.
-	// Real BM25 scoring happens in the storage backend.
+	// Real BM25 scoring happens in the Elasticsearch adapter.
 	var results []adapter.ScoredDoc
 	queryTerms := strings.Fields(strings.ToLower(req.Query))
 
@@ -92,7 +96,6 @@ func (a *Adapter) bm25Search(collection map[string]*adapter.Document, req *adapt
 }
 
 func (a *Adapter) knnSearch(collection map[string]*adapter.Document, req *adapter.SearchRequest) []adapter.ScoredDoc {
-	// Placeholder: simple cosine similarity for testing.
 	if len(req.QueryEmbedding) == 0 {
 		return nil
 	}
@@ -128,21 +131,10 @@ func cosineSimilarity(a, b []float64) float64 {
 	if normA == 0 || normB == 0 {
 		return 0
 	}
-	return dot / (sqrt(normA) * sqrt(normB))
+	return dot / (math.Sqrt(normA) * math.Sqrt(normB))
 }
 
-func sqrt(x float64) float64 {
-	if x <= 0 {
-		return 0
-	}
-	z := x
-	for i := 0; i < 10; i++ {
-		z = z - (z*z-x)/(2*z)
-	}
-	return z
-}
-
-func (a *Adapter) Ingest(ctx context.Context, req *adapter.IngestRequest) (*adapter.IngestResponse, error) {
+func (a *Adapter) Ingest(_ context.Context, req *adapter.IngestRequest) (*adapter.IngestResponse, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -151,7 +143,6 @@ func (a *Adapter) Ingest(ctx context.Context, req *adapter.IngestRequest) (*adap
 	}
 
 	var ids []string
-	var errors []adapter.Error
 	ingested := 0
 
 	for _, doc := range req.Documents {
@@ -165,11 +156,10 @@ func (a *Adapter) Ingest(ctx context.Context, req *adapter.IngestRequest) (*adap
 	return &adapter.IngestResponse{
 		Ingested: ingested,
 		IDs:      ids,
-		Errors:   errors,
 	}, nil
 }
 
-func (a *Adapter) Delete(ctx context.Context, req *adapter.DeleteRequest) (*adapter.DeleteResponse, error) {
+func (a *Adapter) Delete(_ context.Context, req *adapter.DeleteRequest) (*adapter.DeleteResponse, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -193,6 +183,26 @@ func (a *Adapter) Close() error {
 	return nil
 }
 
+// ListDocuments returns all documents in a collection.
+func (a *Adapter) ListDocuments(_ context.Context, collection string, limit int) ([]adapter.Document, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	coll, ok := a.docs[collection]
+	if !ok {
+		return nil, nil
+	}
+
+	docs := make([]adapter.Document, 0, len(coll))
+	for _, doc := range coll {
+		docs = append(docs, *doc)
+		if limit > 0 && len(docs) >= limit {
+			break
+		}
+	}
+	return docs, nil
+}
+
 // Stats returns collection stats for testing.
 func (a *Adapter) Stats() map[string]int {
 	a.mu.RLock()
@@ -207,6 +217,3 @@ func (a *Adapter) Stats() map[string]int {
 
 // Ensure Adapter implements adapter.Adapter interface.
 var _ adapter.Adapter = (*Adapter)(nil)
-
-// Suppress unused import warning.
-var _ = fmt.Sprintf

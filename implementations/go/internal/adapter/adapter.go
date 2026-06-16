@@ -18,6 +18,10 @@ type Adapter interface {
 	// Delete removes documents from the storage backend.
 	Delete(ctx context.Context, req *DeleteRequest) (*DeleteResponse, error)
 
+	// ListDocuments returns all documents in a collection (for compilation).
+	// Use limit=0 to return all documents.
+	ListDocuments(ctx context.Context, collection string, limit int) ([]Document, error)
+
 	// Close releases resources held by the adapter.
 	Close() error
 }

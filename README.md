@@ -89,7 +89,50 @@ Entity: "Transformer" ─── invented_by ──→ Entity: "Google Brain"
 | 可嵌入性 | 单 binary，零外部依赖 | 依赖 Python 运行时 |
 | 最大跳数 | 默认 2，硬上限 5 | 无硬限制但性能差 |
 
-### 3. Agent 原生接入 — MCP + Skill + Tool Calling
+### 3. CLI 原生支持 — 零配置，5 分钟体验
+
+Vela 提供完整的 CLI 工具，支持本地模式（零配置）和远程模式（连接服务器）：
+
+```bash
+# 安装
+make build
+
+# 本地模式：零配置，进程内直接调用（默认）
+vela store --collection docs --file data.jsonl
+vela find "machine learning" --collection docs
+vela compile --collection docs
+vela entity get entity-ml
+
+# 远程模式：连接 Vela 服务器
+vela find "query" --server http://localhost:8080 --collection docs
+
+# 启动服务器
+vela serve
+```
+
+| 命令 | 说明 |
+|------|------|
+| `vela serve` | 启动 Vela 服务器（REST + MCP） |
+| `vela store --collection NAME` | 写入文档（支持 JSON Lines / stdin pipe，自动 embedding） |
+| `vela find QUERY --collection NAME` | 检索编译产物（hybrid/bm25/knn + reranker） |
+| `vela compile --collection NAME` | 触发知识编译（含 LLM 实体提取） |
+| `vela entity get\|query\|neighbors` | 实体图操作 |
+| `vela eval --dataset scidocs` | 评测检索质量（NDCG/Recall/MRR） |
+| `vela version` | 版本信息 |
+
+**全局 Flags**：`--server URL`（远程模式）、`--output json|table`（输出格式）、`--config FILE`（配置文件）、`--verbose`
+
+**Hybrid 架构**（docker 风格）：
+- 默认 = LocalClient（in-process，零配置，5 分钟体验）
+- `--server URL` = HTTPClient（远程模式，生产环境）
+- CLI 和 MCP Server 共用 Client 接口，杜绝逻辑分叉
+
+**检索能力层次**：
+- **L1 真实检索**：ES BM25 + kNN 向量检索 + RRF 融合 + bge-reranker-v2-m3 精排
+- **L2 实体图谱**：LLM 实体/关系提取 → 引擎级 N-hop 图遍历
+- **L3 编译评测**：`vela eval --compare` 量化编译前后质量提升
+
+### 4. Agent 原生接入 — MCP + Skill + Tool Calling
 
 Vela 的能力通过三种方式暴露给 AI Agent：
 
@@ -227,6 +270,7 @@ Vela 通过 **ANRP** (AI-Native Retrieval Protocol) 定义标准接口。4 个�
 | **定位** | 可编译检索引擎 | AI原生数据库 | GraphRAG | 知识增强生成 | 搜索引擎 | 全栈RAG |
 | **知识编译** | 3-Pass Pipeline | ❌ | ❌ | ⚠️ (逻辑推理) | ❌ | ❌ |
 | **实体图** | 引擎级 N-hop | ❌ | ✅ (Python) | ✅ (Python) | ❌ | ⚠️ (keyword) |
+| **CLI** | ✅ Hybrid（local+remote） | ❌ (无用户CLI) | ❌ (第三方remote-only) | ❌ (无CLI) | ✅ (运维类) | ❌ (Web-only) |
 | **MCP/Skill** | 一等公民 | ❌ | ❌ | ❌ | ❌ | ❌ |
 | **检索** | 委托 Adapter | ✅ 自建 | ❌ 委托 | ❌ 委托 | ✅ 自建 | ❌ 委托 |
 | **语言** | Go | C++20 | Python | Python | Java | Go+Python |
@@ -304,8 +348,22 @@ vela/
 │
 ├── implementations/
 │   └── go/                            # Go 参考实现
-│       ├── cmd/vela/main.go           # 服务入口
+│       ├── cmd/vela/                  # CLI 命令
+│       │   ├── main.go               # root command + cobra/viper 初始化
+│       │   ├── serve.go              # vela serve
+│       │   ├── store.go              # vela store
+│       │   ├── find.go               # vela find
+│       │   ├── compile.go            # vela compile
+│       │   ├── entity.go             # vela entity (get/query/neighbors)
+│       │   └── version.go            # vela version
 │       ├── internal/
+│       │   ├── client/               # Client 接口层
+│       │   │   ├── client.go         # Client interface 定义
+│       │   │   ├── local.go          # LocalClient（in-process）
+│       │   │   ├── http.go           # HTTPClient（remote）
+│       │   │   └── output.go         # 输出格式化（table/json）
+│       │   ├── api/                  # REST API handler
+│       │   │   └── handler.go        # 7 endpoints，委托 Client 接口
 │       │   ├── compile/              # L3 知识编译
 │       │   │   ├── compiler.go        # 3-Pass Pipeline + Pass interface
 │       │   │   ├── ingest_pass.go     # Pass 1: 归一化+分块

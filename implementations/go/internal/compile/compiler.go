@@ -57,7 +57,6 @@ type Entity struct {
 	Type        string
 	Confidence  float64
 	SourceIDs   []string // which documents mention this entity
-	Properties  map[string]string
 	Aliases     []string
 	Collection  string
 	SourceCount int // number of sources mentioning this entity
@@ -72,31 +71,22 @@ type Relation struct {
 	DocID        string  // source document ID
 }
 
-// Options controls the compilation behavior (aligned with CompileOptions proto).
+// Options controls the compilation behavior.
 type Options struct {
 	// Whether to run Enrich pass. If false, pipeline is Ingest→Index only (zero LLM cost).
 	EnableEnrich bool
-	// LLM model for enrichment.
-	LLMModel string
 	// Confidence threshold for entity extraction (0-1, default: 0.7).
 	EntityConfidenceThreshold float64
-	// Concept threshold: min sources before standalone page (default: 2).
-	ConceptSourceThreshold int
 	// Conflict resolution strategy: "merge", "keep_both", "flag".
 	ConflictStrategy string
-	// Maximum relation depth for entity graph traversal.
-	MaxRelationDepth int
 }
 
 // DefaultOptions returns sensible defaults.
 func DefaultOptions() Options {
 	return Options{
 		EnableEnrich:              true,
-		LLMModel:                  "gpt-4",
 		EntityConfidenceThreshold: 0.7,
-		ConceptSourceThreshold:    2,
 		ConflictStrategy:          "merge",
-		MaxRelationDepth:          3,
 	}
 }
 
@@ -110,25 +100,28 @@ type LLMClient interface {
 
 // Compiler runs the 3-Pass compilation pipeline.
 type Compiler struct {
-	passes []Pass
+	passes       []Pass
+	indexer      Indexer
+	graphUpdater GraphUpdater
 }
 
-// NewCompiler creates a compiler with the standard 3 passes.
-// If enableEnrich is false, only IngestPass and IndexPass are registered.
-func NewCompiler(llm LLMClient, opts Options) *Compiler {
+// NewCompilerWithDeps creates a compiler with injected dependencies for IndexPass.
+func NewCompilerWithDeps(llm LLMClient, opts Options, indexer Indexer, graphUpdater GraphUpdater) *Compiler {
 	passes := []Pass{
 		&IngestPass{},
 	}
 	if opts.EnableEnrich {
 		passes = append(passes, &EnrichPass{llm: llm, opts: opts})
 	}
-	passes = append(passes, &IndexPass{})
-	return &Compiler{passes: passes}
-}
-
-// NewCompilerWithPasses creates a compiler with custom passes.
-func NewCompilerWithPasses(passes []Pass) *Compiler {
-	return &Compiler{passes: passes}
+	passes = append(passes, &IndexPass{
+		Indexer:      indexer,
+		GraphUpdater: graphUpdater,
+	})
+	return &Compiler{
+		passes:       passes,
+		indexer:      indexer,
+		graphUpdater: graphUpdater,
+	}
 }
 
 // Run executes all passes sequentially.

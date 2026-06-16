@@ -2,7 +2,7 @@ package search
 
 import (
 	"context"
-	"math"
+	"sync"
 
 	"github.com/chicogong/vela/internal/adapter"
 )
@@ -142,19 +142,25 @@ func (e *Engine) Search(ctx context.Context, a adapter.Adapter, req *adapter.Sea
 	// 1. Select strategies based on mode.
 	strategies := e.selectStrategies(req.Mode)
 
-	// 2. Execute each strategy (conceptually concurrent; can be made concurrent with errgroup).
+	// 2. Execute each strategy concurrently.
 	strategyResults := make(map[string][]adapter.ScoredDoc)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 
 	for _, s := range strategies {
-		results, err := s.Execute(ctx, a, req)
-		if err != nil {
-			// Log error but continue with other strategies.
-			continue
-		}
-		if len(results) > 0 {
-			strategyResults[s.Name()] = results
-		}
+		wg.Add(1)
+		go func(strategy Strategy) {
+			defer wg.Done()
+			results, err := strategy.Execute(ctx, a, req)
+			if err != nil || len(results) == 0 {
+				return
+			}
+			mu.Lock()
+			strategyResults[strategy.Name()] = results
+			mu.Unlock()
+		}(s)
 	}
+	wg.Wait()
 
 	// 3. Fuse results with RRF (skip if only one strategy produced results).
 	var fused []adapter.ScoredDoc
@@ -240,18 +246,5 @@ func (r *NoopReranker) Rerank(_ context.Context, _ string, docs []adapter.Scored
 	return docs, nil
 }
 
-// CrossEncoderReranker calls a cross-encoder model for reranking.
-// (Placeholder — implement with your specific reranker API.)
-type CrossEncoderReranker struct {
-	Endpoint string
-	Model    string
-}
-
-func (r *CrossEncoderReranker) Name() string { return "cross_encoder:" + r.Model }
-
-func (r *CrossEncoderReranker) Rerank(ctx context.Context, query string, docs []adapter.ScoredDoc) ([]adapter.ScoredDoc, error) {
-	// TODO: Call cross-encoder API.
-	// For now, return docs as-is.
-	_ = math.Float64bits(0) // suppress unused import
-	return docs, nil
-}
+// CrossEncoderReranker is implemented in reranker.go.
+// See reranker.go for: CrossEncoderReranker, TEIReranker, JinaReranker.

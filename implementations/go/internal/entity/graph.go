@@ -95,6 +95,63 @@ func (g *Graph) QueryEntities(collection string, entityType string, minConfidenc
 	return results
 }
 
+// DeleteEntity removes an entity by ID. Returns false if not found.
+func (g *Graph) DeleteEntity(id string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, ok := g.entities[id]; !ok {
+		return false
+	}
+	delete(g.entities, id)
+	// Remove relations referencing this entity.
+	g.outgoing[id] = nil
+	g.incoming[id] = nil
+	var filtered []*Relation
+	for _, r := range g.relations {
+		if r.SourceID != id && r.TargetID != id {
+			filtered = append(filtered, r)
+		}
+	}
+	g.relations = filtered
+	return true
+}
+
+// DeleteRelation removes a relation by source, target, and type. Returns false if not found.
+func (g *Graph) DeleteRelation(sourceID, targetID, relationType string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	found := false
+	var filtered []*Relation
+	for _, r := range g.relations {
+		if r.SourceID == sourceID && r.TargetID == targetID && r.RelationType == relationType {
+			found = true
+			continue
+		}
+		filtered = append(filtered, r)
+	}
+	if found {
+		g.relations = filtered
+		// Rebuild indexes for affected entities
+		g.rebuildIndex(sourceID)
+		g.rebuildIndex(targetID)
+	}
+	return found
+}
+
+// rebuildIndex rebuilds the outgoing/incoming indexes for the given entity ID.
+func (g *Graph) rebuildIndex(entityID string) {
+	g.outgoing[entityID] = nil
+	g.incoming[entityID] = nil
+	for _, r := range g.relations {
+		if r.SourceID == entityID {
+			g.outgoing[entityID] = append(g.outgoing[entityID], r)
+		}
+		if r.TargetID == entityID {
+			g.incoming[entityID] = append(g.incoming[entityID], r)
+		}
+	}
+}
+
 // GetOutgoing returns outgoing relations from an entity.
 func (g *Graph) GetOutgoing(entityID string) []*Relation {
 	g.mu.RLock()

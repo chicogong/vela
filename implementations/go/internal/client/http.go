@@ -1,0 +1,167 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+)
+
+// HTTPClient calls Vela REST API over HTTP.
+// Use with --server flag for remote mode.
+type HTTPClient struct {
+	baseURL    string
+	httpClient *http.Client
+}
+
+// NewHTTPClient creates an HTTP client that talks to a Vela server.
+func NewHTTPClient(serverURL string) *HTTPClient {
+	return &HTTPClient{
+		baseURL:    serverURL,
+		httpClient: &http.Client{},
+	}
+}
+
+// Close is a no-op for HTTPClient (satisfies closer pattern).
+func (c *HTTPClient) Close() error {
+	return nil
+}
+
+func (c *HTTPClient) Store(ctx context.Context, p *StoreParams) (*StoreResult, error) {
+	body, _ := json.Marshal(p)
+	resp, err := c.doRequest(ctx, "POST", "/v1/ingest", body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result StoreResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode store response: %w", err)
+	}
+	return &result, nil
+}
+
+func (c *HTTPClient) Find(ctx context.Context, p *FindParams) (*FindResult, error) {
+	body, _ := json.Marshal(p)
+	resp, err := c.doRequest(ctx, "POST", "/v1/search", body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result FindResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode find response: %w", err)
+	}
+	return &result, nil
+}
+
+func (c *HTTPClient) Compile(ctx context.Context, p *CompileParams) (*CompileResult, error) {
+	body, _ := json.Marshal(p)
+	resp, err := c.doRequest(ctx, "POST", "/v1/compile", body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result CompileResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode compile response: %w", err)
+	}
+	return &result, nil
+}
+
+func (c *HTTPClient) GetEntity(ctx context.Context, p *GetEntityParams) (*GetEntityResult, error) {
+	path := fmt.Sprintf("/v1/entities/%s?relation_depth=%d", p.ID, p.RelationDepth)
+	resp, err := c.doRequest(ctx, "GET", path, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result GetEntityResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode entity response: %w", err)
+	}
+	return &result, nil
+}
+
+func (c *HTTPClient) QueryEntities(ctx context.Context, p *QueryEntitiesParams) (*QueryEntitiesResult, error) {
+	body, _ := json.Marshal(p)
+	resp, err := c.doRequest(ctx, "POST", "/v1/entities/query", body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result QueryEntitiesResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode query entities response: %w", err)
+	}
+	return &result, nil
+}
+
+// doRequest sends an HTTP request to the Vela server.
+func (c *HTTPClient) doRequest(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
+	url := c.baseURL + path
+
+	var bodyReader io.Reader
+	if body != nil {
+		bodyReader = bytes.NewReader(body)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	return c.httpClient.Do(req)
+}
+
+// parseError extracts error information from a non-2xx response.
+func (c *HTTPClient) parseError(resp *http.Response) error {
+	respBody, _ := io.ReadAll(resp.Body)
+
+	var errResp struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+
+	if err := json.Unmarshal(respBody, &errResp); err == nil && errResp.Error.Message != "" {
+		return fmt.Errorf("%s: %s (HTTP %d)", errResp.Error.Code, errResp.Error.Message, resp.StatusCode)
+	}
+
+	return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
+}
+
+// Ensure HTTPClient implements Client interface.
+var _ Client = (*HTTPClient)(nil)

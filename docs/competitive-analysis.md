@@ -186,3 +186,91 @@
 | **Qdrant** | 单点极致（Rust + HNSW） | 专注编译+图，不做全栈 |
 | **Meilisearch** | 5 分钟开箱体验 | 默认路径零 LLM 成本，5 分钟可编译 |
 | **RAGFlow** | 解决真痛点（端到端 RAG） | 解决"知识无法积累"的真痛点 |
+
+---
+
+## 八、CLI 体验竞品对比
+
+### 8.1 各竞品 CLI 现状
+
+| 产品 | CLI 形态 | 命令覆盖 | 模式 | 语言 | 5 分钟可体验 |
+|------|---------|---------|------|------|------------|
+| **Vela** | `vela` 原生 CLI | store / find / compile / entity / serve / version | **Hybrid（LocalClient 进程内 + HTTPClient 远程）** | Go | ✅ 零配置 |
+| **LightRAG** | `lightrag-hku[api]` 启动 server + 第三方 `lightrag-cli`（`lg`） | query / doc / graph / health / config | 仅远程（需先启 server） | Python + Go(第三方) | ❌ 需 pip install + 启动 server |
+| **RAGFlow** | `ragflow-cli` | 用户管理 / 服务监控 / 数据集管理 | 仅远程（需 admin server） | Python | ❌ 仅管理操作，无检索/编译 |
+| **Infinity** | `infinity_emb v2`（仅模型部署） | 模型配置 | 仅服务部署 | Python | ❌ 无用户检索/写入 CLI |
+| **Weaviate** | 无官方 CLI（有 `weaviate-cli` 社区工具，仅集群管理） | 集群 / 备份 / schema | 仅运维 | Go(社区) | ❌ 无检索/写入操作 |
+| **Milvus** | `birdwatcher`（仅运维调试） | 集群状态 / 配置 / checkpoint | 仅运维 | Go | ❌ 无用户操作 |
+| **Qdrant** | 无官方 CLI（REST API + Web Dashboard） | — | — | — | ❌ 依赖 HTTP/API |
+| **Vespa** | `vespa` CLI | deploy / query / document / status | 仅远程（需 Vespa 服务） | Java | ❌ 需部署整套集群 |
+| **KAG** | 无 CLI | — | — | Python | ❌ 纯 SDK 调用 |
+| **Meilisearch** | `meilisearch` binary（server-only） | — | 仅服务启动 | Rust | ⚠️ 需 curl 调 API |
+
+### 8.2 关键发现：Hybrid CLI 是空白赛道
+
+**所有竞品的 CLI 都是单模式**——要么纯远程（需要先部署服务），要么纯运维（只管集群不管数据），要么干脆没有 CLI。
+
+```
+                    进程内 (零配置)
+                        ▲
+                        │
+                        │  ★ Vela Hybrid
+                        │  （默认进程内，--server 切远程）
+                        │
+   ─────────────────────┼─────────────────────▶ 远程 (需服务)
+                        │
+     LightRAG-cli ●     │
+     Vespa CLI ●        │
+     ragflow-cli ●      │
+                        │
+     Weaviate-cli ●     │  （运维类）
+     birdwatcher ●      │
+```
+
+### 8.3 Vela CLI 的 3 层差异化
+
+| 差异化 | 具体表现 | 竞品现状 |
+|--------|---------|---------|
+| **1. 零配置进程内** | `vela find "query"` 直接执行，不需要启动任何服务 | LightRAG/Vespa/RAGFlow 都需要先启动 server |
+| **2. 无缝切换远程** | `vela find "query" --server http://vela.prod` 一行切换到生产 | 需要换工具（curl/SDK）或换命令 |
+| **3. MCP 共享路径** | CLI 和 MCP Server 走同一个 Client 接口，行为一致 | 各家 CLI 和 API 是两套独立实现 |
+
+### 8.4 体验对比示例
+
+**场景：写入 100 条文档 → 编译 → 检索**
+
+```bash
+# Vela（3 条命令，零配置）
+vela store --collection docs < data.jsonl
+vela compile --collection docs
+vela find "知识图谱如何构建" --collection docs
+
+# LightRAG（5+ 步骤，需先启 server）
+pip install "lightrag-hku[api]"
+lightrag-server --port 9621 &     # 后台启动
+lg doc insert --file data.jsonl    # 第三方 CLI
+lg query "知识图谱如何构建"         # 第三方 CLI
+# 无编译步骤，无实体图遍历
+
+# RAGFlow（无 CLI 支持，必须走 Web UI）
+docker compose up -d               # 启动全套服务
+# 打开浏览器操作... 无法命令行完成
+
+# Infinity（无用户 CLI，需 curl）
+curl -X POST localhost:23820/api/index/create -d '...'
+curl -X POST localhost:23820/api/index/insert -d '...'
+curl -X POST localhost:23820/api/search -d '...'
+# 无编译，无图谱
+```
+
+### 8.5 CLI 设计哲学对标
+
+| 哲学 | Vela | Docker（对标对象） | Meilisearch |
+|------|------|-------------------|-------------|
+| 默认本地 | `vela find` 进程内 | `docker run` 本地 | `meilisearch` 本地 |
+| 切换远程 | `--server URL` | `-H tcp://host:port` | ❌ 无 |
+| 单 binary | ✅ Go 编译 | ✅ Go 编译 | ✅ Rust 编译 |
+| 子命令风格 | cobra 子命令 | cobra 子命令 | ❌ 仅 server |
+| 输出双格式 | table / json + TTY 自动检测 | ❌ 仅 json | ❌ 仅 json |
+
+**结论**：Vela 的 Hybrid CLI 借鉴了 Docker 的 `--host` 模式，但在 RAG/检索领域这是**首创**。没有任何竞品提供"本地进程内零配置 + 一行切远程"的体验。这直接解决了开源项目的第一道门槛：**5 分钟可体验**。

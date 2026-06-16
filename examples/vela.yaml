@@ -1,0 +1,50 @@
+# vela.yaml — Example configuration for Vela CLI / Server
+# Copy to ~/.vela.yaml or use --config flag
+
+# Storage backend: "memory" (local dev) or "elasticsearch" (production)
+storage:
+  type: elasticsearch
+  elasticsearch:
+    addresses:
+      - http://localhost:9200
+    index_prefix: vela_
+    embedding_dim: 1024
+
+# Embedding service (OpenAI-compatible API)
+embedding:
+  enabled: true
+  base_url: http://localhost:8101/v1   # TEI embedder or OpenAI
+  model: BAAI/bge-m3
+  dimension: 1024
+
+# Search settings
+search:
+  default_mode: hybrid   # hybrid | bm25 | knn
+  default_top_k: 10
+  rrf_constant: 60
+  candidates_per_strategy: 100
+  reranker_type: tei       # none | tei | cross_encoder | jina
+  reranker_endpoint: http://localhost:8100  # TEI reranker
+  # reranker_api_key: ""   # for cross_encoder / jina
+
+# LLM for Enrich Pass (entity extraction + conflict resolution)
+llm:
+  base_url: https://api.openai.com/v1
+  api_key: ${OPENAI_API_KEY}
+  model: gpt-4
+
+# Entity graph persistence
+entity_graph:
+  persist: true
+  sqlite_path: ~/.vela/vela_entities.db
+  max_hops: 3
+
+# --- Minimal local dev config (overrides above) ---
+# storage:
+#   type: memory
+# embedding:
+#   enabled: false
+# search:
+#   reranker_type: none
+# entity_graph:
+#   persist: false

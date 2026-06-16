@@ -1,6 +1,9 @@
 package compile
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 // EnrichPass is Pass 2: entity/relation extraction + conflict resolution.
 //
@@ -69,9 +72,67 @@ func (p *EnrichPass) Execute(ctx context.Context, input *PassInput) (*PassOutput
 		}
 	}
 	if len(conflictEntities) > 0 && p.opts.ConflictStrategy != "" {
-		_, err := p.llm.ResolveConflict(ctx, conflictEntities)
-		if err != nil {
-			warnings = append(warnings, "conflict resolution failed: "+err.Error())
+		// Group entities by ID to find actual conflicts (same ID, different source lists)
+		entityByID := make(map[string][]Entity)
+		for _, e := range conflictEntities {
+			entityByID[e.ID] = append(entityByID[e.ID], e)
+		}
+
+		for id, group := range entityByID {
+			if len(group) < 2 {
+				continue // single entity with enough sources, not a conflict
+			}
+			decision, err := p.llm.ResolveConflict(ctx, group)
+			if err != nil {
+				warnings = append(warnings, "conflict resolution failed for "+id+": "+err.Error())
+				continue
+			}
+
+			switch decision {
+			case "merge":
+				// Merge all variants into one: union SourceIDs, take max Confidence
+				merged := group[0]
+				for _, variant := range group[1:] {
+					merged.SourceIDs = append(merged.SourceIDs, variant.SourceIDs...)
+					merged.Aliases = append(merged.Aliases, variant.Aliases...)
+					if variant.Confidence > merged.Confidence {
+						merged.Confidence = variant.Confidence
+					}
+				}
+				// Deduplicate SourceIDs
+				seen := make(map[string]bool)
+				deduped := merged.SourceIDs[:0]
+				for _, sid := range merged.SourceIDs {
+					if !seen[sid] {
+						seen[sid] = true
+						deduped = append(deduped, sid)
+					}
+				}
+				merged.SourceIDs = deduped
+				merged.SourceCount = len(deduped)
+
+				// Replace all occurrences of this entity in allEntities with the merged version
+				for i := range allEntities {
+					if allEntities[i].ID == id {
+						allEntities[i] = merged
+						// Remove duplicates (keep only first occurrence)
+						for j := i + 1; j < len(allEntities); {
+							if allEntities[j].ID == id {
+								allEntities = append(allEntities[:j], allEntities[j+1:]...)
+							} else {
+								j++
+							}
+						}
+						break
+					}
+				}
+			case "flag":
+				warnings = append(warnings, "entity "+id+" ("+group[0].Name+") has conflicting information from "+fmt.Sprintf("%d sources", len(group))+", flagged for human review")
+			case "keep_both":
+				// No action — keep all variants as-is
+			default:
+				warnings = append(warnings, "unknown conflict resolution decision for "+id+": "+decision)
+			}
 		}
 	}
 

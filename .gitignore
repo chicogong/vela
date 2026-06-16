@@ -1,6 +1,7 @@
 # Binaries
 bin/
 *.exe
+implementations/go/vela
 
 # Go
 implementations/go/vendor/
@@ -27,3 +28,6 @@ docker/es_data/
 
 # MCP
 mcp/tmp/
+
+# WorkBuddy
+.workbuddy/

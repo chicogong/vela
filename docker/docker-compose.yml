@@ -18,19 +18,66 @@ services:
       timeout: 5s
       retries: 30
 
+  # HuggingFace Text Embeddings Inference — bge-reranker-v2-m3
+  # Provides /rerank endpoint for Vela's TEI Reranker
+  tei-reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:latest
+    command:
+      - --model-id
+      - BAAI/bge-reranker-v2-m3
+      - --port
+      - "8080"
+    ports:
+      - "8100:8080"
+    healthcheck:
+      test: curl -sf http://localhost:8080/health
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Embedding service — bge-m3 (or your preferred embedding model)
+  tei-embedder:
+    image: ghcr.io/huggingface/text-embeddings-inference:latest
+    command:
+      - --model-id
+      - BAAI/bge-m3
+      - --port
+      - "8080"
+    ports:
+      - "8101:8080"
+    healthcheck:
+      test: curl -sf http://localhost:8080/health
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
   vela:
     build:
       context: ../implementations/go
       dockerfile: ../../Dockerfile
     ports:
-      - "50051:50051"  # gRPC
-      - "8080:8080"    # HTTP gateway
+      - "8080:8080"
     environment:
       - VELA_STORAGE_TYPE=elasticsearch
       - VELA_ES_ADDRESSES=http://elasticsearch:9200
+      - VELA_EMBEDDING_ENABLED=true
+      - VELA_EMBEDDING_BASE_URL=http://tei-embedder:8080/v1
+      - VELA_EMBEDDING_MODEL=BAAI/bge-m3
+      - VELA_EMBEDDING_DIMENSION=1024
+      - VELA_SEARCH_RERANKER_TYPE=tei
+      - VELA_SEARCH_RERANKER_ENDPOINT=http://tei-reranker:8080
+      - VELA_ENTITY_GRAPH_PERSIST=true
+      - VELA_ENTITY_GRAPH_SQLITE_PATH=/data/vela_entities.db
+    volumes:
+      - vela_data:/data
     depends_on:
       elasticsearch:
+        condition: service_healthy
+      tei-reranker:
+        condition: service_healthy
+      tei-embedder:
         condition: service_healthy
 
 volumes:
   es_data:
+  vela_data:

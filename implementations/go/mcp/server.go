@@ -9,10 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/chicogong/vela/internal/adapter"
-	"github.com/chicogong/vela/internal/compile"
-	"github.com/chicogong/vela/internal/entity"
-	"github.com/chicogong/vela/internal/search"
+	"github.com/chicogong/vela/internal/client"
 )
 
 // Server implements an MCP server for Vela.
@@ -24,10 +21,8 @@ import (
 //
 // Transport: stdio (primary), HTTP/SSE (optional).
 type Server struct {
-	engine  *search.Engine
-	adapter adapter.Adapter
-	graph   *entity.Graph
-	tools   []Tool
+	client client.Client
+	tools  []Tool
 }
 
 // Tool represents an MCP tool definition.
@@ -38,11 +33,10 @@ type Tool struct {
 }
 
 // NewServer creates an MCP server with the standard three tools.
-func NewServer(engine *search.Engine, a adapter.Adapter, g *entity.Graph) *Server {
+// All operations are routed through the Client interface.
+func NewServer(c client.Client) *Server {
 	s := &Server{
-		engine:  engine,
-		adapter: a,
-		graph:   g,
+		client: c,
 	}
 	s.tools = s.registerTools()
 	return s
@@ -153,20 +147,20 @@ func (s *Server) handleStore(ctx context.Context, args map[string]interface{}) (
 		autoEmbed = v
 	}
 
-	var docs []adapter.Document
+	var docs []client.Document
 	for _, d := range docsRaw {
 		dm, _ := d.(map[string]interface{})
 		id, _ := dm["id"].(string)
 		content, _ := dm["content"].(string)
 		source, _ := dm["source"].(string)
-		docs = append(docs, adapter.Document{
+		docs = append(docs, client.Document{
 			ID:      id,
 			Content: content,
 			Source:  source,
 		})
 	}
 
-	resp, err := s.adapter.Ingest(ctx, &adapter.IngestRequest{
+	result, err := s.client.Store(ctx, &client.StoreParams{
 		Collection: collection,
 		Documents:  docs,
 		AutoEmbed:  autoEmbed,
@@ -176,10 +170,6 @@ func (s *Server) handleStore(ctx context.Context, args map[string]interface{}) (
 		return "", err
 	}
 
-	result := map[string]interface{}{
-		"ingested": resp.Ingested,
-		"ids":      resp.IDs,
-	}
 	b, _ := json.Marshal(result)
 	return string(b), nil
 }
@@ -195,27 +185,15 @@ func (s *Server) handleCompile(ctx context.Context, args map[string]interface{})
 		conflictStrategy = strings.ToLower(v)
 	}
 
-	opts := compile.DefaultOptions()
-	opts.EnableEnrich = enableEnrich
-	opts.ConflictStrategy = conflictStrategy
-
-	// Create compiler and run 3-Pass pipeline.
-	compiler := compile.NewCompiler(nil, opts) // LLM client injected in production
-	output, err := compiler.Run(ctx, &compile.PassInput{
-		Collection: collection,
-		Options:    opts,
+	result, err := s.client.Compile(ctx, &client.CompileParams{
+		Collection:       collection,
+		EnableEnrich:     enableEnrich,
+		ConflictStrategy: conflictStrategy,
 	})
 	if err != nil {
 		return "", err
 	}
 
-	result := map[string]interface{}{
-		"job_id":    fmt.Sprintf("compile-%s", collection),
-		"processed": output.Processed,
-		"entities":  len(output.Entities),
-		"relations": len(output.Relations),
-		"enriched":  enableEnrich,
-	}
 	b, _ := json.Marshal(result)
 	return string(b), nil
 }
@@ -243,35 +221,16 @@ func (s *Server) handleFind(ctx context.Context, args map[string]interface{}) (s
 		}
 	}
 
-	// Execute search via engine.
-	resp, err := s.engine.Search(ctx, s.adapter, &adapter.SearchRequest{
-		Query:      query,
-		Collection: collection,
-		Mode:       mode,
-		TopK:       topK,
+	result, err := s.client.Find(ctx, &client.FindParams{
+		Query:          query,
+		Collection:     collection,
+		Mode:           mode,
+		TopK:           topK,
+		ExpandEntities: expandEntities,
+		RelationDepth:  relationDepth,
 	})
 	if err != nil {
 		return "", err
-	}
-
-	result := map[string]interface{}{
-		"results": resp.Results,
-		"total":   resp.Total,
-	}
-
-	// Optionally expand related entities from graph.
-	if expandEntities && s.graph != nil {
-		// Find entities mentioned in search results and expand.
-		var relatedEntities []string
-		for _, doc := range resp.Results {
-			if e, ok := s.graph.GetEntity(doc.ID); ok {
-				neighbors := s.graph.Neighbors(e.ID, relationDepth)
-				for _, n := range neighbors {
-					relatedEntities = append(relatedEntities, n.Name)
-				}
-			}
-		}
-		result["related_entities"] = relatedEntities
 	}
 
 	b, _ := json.Marshal(result)

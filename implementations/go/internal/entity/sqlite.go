@@ -2,6 +2,7 @@ package entity
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -59,10 +60,12 @@ func NewSQLiteStore(path string) (*SQLiteStore, error) {
 
 // SaveEntity persists an entity.
 func (s *SQLiteStore) SaveEntity(e *Entity) error {
+	propsJSON, _ := json.Marshal(e.Properties)
+	aliasesJSON, _ := json.Marshal(e.Aliases)
 	_, err := s.db.Exec(`
 		INSERT OR REPLACE INTO entities (id, name, type, confidence, source_count, collection, properties, aliases)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, e.ID, e.Name, e.Type, e.Confidence, e.SourceCount, e.Collection, "{}", "[]")
+	`, e.ID, e.Name, e.Type, e.Confidence, e.SourceCount, e.Collection, string(propsJSON), string(aliasesJSON))
 	return err
 }
 
@@ -77,7 +80,7 @@ func (s *SQLiteStore) SaveRelation(r *Relation) error {
 
 // LoadAllEntities loads all entities from SQLite.
 func (s *SQLiteStore) LoadAllEntities() ([]*Entity, error) {
-	rows, err := s.db.Query(`SELECT id, name, type, confidence, source_count, collection FROM entities`)
+	rows, err := s.db.Query(`SELECT id, name, type, confidence, source_count, collection, properties, aliases FROM entities`)
 	if err != nil {
 		return nil, err
 	}
@@ -86,9 +89,12 @@ func (s *SQLiteStore) LoadAllEntities() ([]*Entity, error) {
 	var entities []*Entity
 	for rows.Next() {
 		e := &Entity{}
-		if err := rows.Scan(&e.ID, &e.Name, &e.Type, &e.Confidence, &e.SourceCount, &e.Collection); err != nil {
+		var propsJSON, aliasesJSON string
+		if err := rows.Scan(&e.ID, &e.Name, &e.Type, &e.Confidence, &e.SourceCount, &e.Collection, &propsJSON, &aliasesJSON); err != nil {
 			return nil, err
 		}
+		json.Unmarshal([]byte(propsJSON), &e.Properties)
+		json.Unmarshal([]byte(aliasesJSON), &e.Aliases)
 		entities = append(entities, e)
 	}
 	return entities, rows.Err()

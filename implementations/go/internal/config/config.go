@@ -2,106 +2,153 @@ package config
 
 // Config holds the Vela server configuration.
 type Config struct {
-	Server      ServerConfig      `yaml:"server"`
-	Storage     StorageConfig     `yaml:"storage"`
-	Search      SearchConfig      `yaml:"search"`
-	Compile     CompileConfig     `yaml:"compile"`
-	MCP         MCPConfig         `yaml:"mcp"`
-	EntityGraph EntityGraphConfig `yaml:"entity_graph"`
+	Server      ServerConfig      `yaml:"server" mapstructure:"server"`
+	Storage     StorageConfig     `yaml:"storage" mapstructure:"storage"`
+	Search      SearchConfig      `yaml:"search" mapstructure:"search"`
+	Compile     CompileConfig     `yaml:"compile" mapstructure:"compile"`
+	Embedding   EmbeddingConfig   `yaml:"embedding" mapstructure:"embedding"`
+	LLM         LLMConfig         `yaml:"llm" mapstructure:"llm"`
+	MCP         MCPConfig         `yaml:"mcp" mapstructure:"mcp"`
+	EntityGraph EntityGraphConfig `yaml:"entity_graph" mapstructure:"entity_graph"`
+	CLI         CLIConfig         `yaml:"cli" mapstructure:"cli"`
 }
 
 type ServerConfig struct {
-	GRPCPort int `yaml:"grpc_port"`
-	HTTPPort int `yaml:"http_port"`
+	HTTPPort int `yaml:"http_port" mapstructure:"http_port"`
 }
 
 type StorageConfig struct {
 	// Adapter type: "memory", "elasticsearch", etc.
-	Type string `yaml:"type"`
+	Type string `yaml:"type" mapstructure:"type"`
 
 	// Elasticsearch configuration (when type = "elasticsearch").
-	Elasticsearch ElasticsearchConfig `yaml:"elasticsearch"`
+	Elasticsearch ElasticsearchConfig `yaml:"elasticsearch" mapstructure:"elasticsearch"`
 }
 
 type ElasticsearchConfig struct {
-	Addresses   []string `yaml:"addresses"`
-	Username    string   `yaml:"username"`
-	Password    string   `yaml:"password"`
-	IndexPrefix string   `yaml:"index_prefix"`
+	Addresses    []string `yaml:"addresses" mapstructure:"addresses"`
+	Username     string   `yaml:"username" mapstructure:"username"`
+	Password     string   `yaml:"password" mapstructure:"password"`
+	IndexPrefix  string   `yaml:"index_prefix" mapstructure:"index_prefix"`
+	EmbeddingDim int      `yaml:"embedding_dim" mapstructure:"embedding_dim"`
+}
+
+// EmbeddingConfig configures the embedding service.
+type EmbeddingConfig struct {
+	// Whether to enable auto-embedding on ingest.
+	Enabled bool `yaml:"enabled" mapstructure:"enabled"`
+
+	// OpenAI-compatible endpoint base URL.
+	BaseURL string `yaml:"base_url" mapstructure:"base_url"`
+
+	// API key for the embedding service.
+	APIKey string `yaml:"api_key" mapstructure:"api_key"`
+
+	// Model name (e.g. "text-embedding-3-small", "BAAI/bge-m3").
+	Model string `yaml:"model" mapstructure:"model"`
+
+	// Vector dimension.
+	Dimension int `yaml:"dimension" mapstructure:"dimension"`
+}
+
+// LLMConfig configures the LLM service for enrichment.
+type LLMConfig struct {
+	// OpenAI-compatible endpoint base URL.
+	BaseURL string `yaml:"base_url" mapstructure:"base_url"`
+
+	// API key.
+	APIKey string `yaml:"api_key" mapstructure:"api_key"`
+
+	// Model name (e.g. "gpt-4", "deepseek-chat").
+	Model string `yaml:"model" mapstructure:"model"`
 }
 
 type SearchConfig struct {
 	// Default search mode: "hybrid", "bm25", "knn".
-	DefaultMode string `yaml:"default_mode"`
+	DefaultMode string `yaml:"default_mode" mapstructure:"default_mode"`
 
 	// RRF rank constant.
-	RRFConstant int `yaml:"rrf_constant"`
+	RRFConstant int `yaml:"rrf_constant" mapstructure:"rrf_constant"`
 
 	// Default number of results.
-	DefaultTopK int `yaml:"default_top_k"`
+	DefaultTopK int `yaml:"default_top_k" mapstructure:"default_top_k"`
 
 	// Candidates per strategy before fusion.
-	CandidatesPerStrategy int `yaml:"candidates_per_strategy"`
+	CandidatesPerStrategy int `yaml:"candidates_per_strategy" mapstructure:"candidates_per_strategy"`
 
-	// Reranker type: "none", "cross_encoder", "llm".
-	RerankerType string `yaml:"reranker_type"`
+	// Reranker type: "none", "cross_encoder", "tei", "jina".
+	RerankerType string `yaml:"reranker_type" mapstructure:"reranker_type"`
 
-	// Cross-encoder endpoint.
-	RerankerEndpoint string `yaml:"reranker_endpoint"`
+	// Cross-encoder / TEI reranker endpoint.
+	RerankerEndpoint string `yaml:"reranker_endpoint" mapstructure:"reranker_endpoint"`
 
-	// Reranker model.
-	RerankerModel string `yaml:"reranker_model"`
+	// Reranker model (for cross_encoder type).
+	RerankerModel string `yaml:"reranker_model" mapstructure:"reranker_model"`
+
+	// Reranker API key (for cloud reranker services).
+	RerankerAPIKey string `yaml:"reranker_api_key" mapstructure:"reranker_api_key"`
 }
 
 type CompileConfig struct {
 	// Whether to enable Enrich pass (default: true).
-	EnableEnrich bool `yaml:"enable_enrich"`
+	EnableEnrich bool `yaml:"enable_enrich" mapstructure:"enable_enrich"`
 
 	// LLM model for enrichment.
-	LLMModel string `yaml:"llm_model"`
+	LLMModel string `yaml:"llm_model" mapstructure:"llm_model"`
 
 	// Entity confidence threshold (0-1).
-	EntityConfidenceThreshold float64 `yaml:"entity_confidence_threshold"`
+	EntityConfidenceThreshold float64 `yaml:"entity_confidence_threshold" mapstructure:"entity_confidence_threshold"`
 
 	// Concept threshold: min sources before standalone page.
-	ConceptSourceThreshold int `yaml:"concept_source_threshold"`
+	ConceptSourceThreshold int `yaml:"concept_source_threshold" mapstructure:"concept_source_threshold"`
 
 	// Conflict strategy: "merge", "keep_both", "flag".
-	ConflictStrategy string `yaml:"conflict_strategy"`
+	ConflictStrategy string `yaml:"conflict_strategy" mapstructure:"conflict_strategy"`
 
 	// Max relation depth for entity graph traversal.
-	MaxRelationDepth int `yaml:"max_relation_depth"`
+	MaxRelationDepth int `yaml:"max_relation_depth" mapstructure:"max_relation_depth"`
 }
 
 // MCPConfig configures the MCP server.
 type MCPConfig struct {
 	// Whether to enable the MCP server.
-	Enabled bool `yaml:"enabled"`
+	Enabled bool `yaml:"enabled" mapstructure:"enabled"`
 
 	// Transport: "stdio", "http", "sse".
-	Transport string `yaml:"transport"`
+	Transport string `yaml:"transport" mapstructure:"transport"`
 
 	// HTTP port for HTTP/SSE transport.
-	Port int `yaml:"port"`
+	Port int `yaml:"port" mapstructure:"port"`
 }
 
 // EntityGraphConfig configures the entity graph persistence.
 type EntityGraphConfig struct {
 	// Whether to persist the entity graph to SQLite.
-	Persist bool `yaml:"persist"`
+	Persist bool `yaml:"persist" mapstructure:"persist"`
 
 	// SQLite database path (when persist = true).
-	SQLitePath string `yaml:"sqlite_path"`
+	SQLitePath string `yaml:"sqlite_path" mapstructure:"sqlite_path"`
 
 	// Max hops for N-hop traversal (default: 3, max: 5).
-	MaxHops int `yaml:"max_hops"`
+	MaxHops int `yaml:"max_hops" mapstructure:"max_hops"`
+}
+
+// CLIConfig configures CLI-specific behavior.
+type CLIConfig struct {
+	// Server URL for remote mode. Empty = local in-process mode.
+	Server string `yaml:"server" mapstructure:"server"`
+
+	// Output format: "table" or "json".
+	Output string `yaml:"output" mapstructure:"output"`
+
+	// Verbose logging.
+	Verbose bool `yaml:"verbose" mapstructure:"verbose"`
 }
 
 // DefaultConfig returns a sensible default configuration.
 func DefaultConfig() *Config {
 	return &Config{
 		Server: ServerConfig{
-			GRPCPort: 50051,
 			HTTPPort: 8080,
 		},
 		Storage: StorageConfig{
@@ -122,6 +169,14 @@ func DefaultConfig() *Config {
 			ConflictStrategy:          "merge",
 			MaxRelationDepth:          3,
 		},
+		Embedding: EmbeddingConfig{
+			Enabled:   false,
+			Model:     "text-embedding-3-small",
+			Dimension: 1024,
+		},
+		LLM: LLMConfig{
+			Model: "gpt-4",
+		},
 		MCP: MCPConfig{
 			Enabled:    true,
 			Transport:  "stdio",
@@ -131,6 +186,11 @@ func DefaultConfig() *Config {
 			Persist:    false,
 			SQLitePath: "vela_entities.db",
 			MaxHops:    3,
+		},
+		CLI: CLIConfig{
+			Server: "",
+			Output: "table",
+			Verbose: false,
 		},
 	}
 }
