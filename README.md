@@ -87,7 +87,7 @@ Entity: "Transformer" ─── invented_by ──→ Entity: "Google Brain"
 | N-hop 遍历延迟 | < 10ms | 100ms+ |
 | 存储 | 内存 + SQLite 持久化 | NetworkX / 内存 |
 | 可嵌入性 | 单 binary，零外部依赖 | 依赖 Python 运行时 |
-| 最大跳数 | 默认 2，硬上限 4 | 无硬限制但性能差 |
+| 最大跳数 | 默认 2，硬上限 5 | 无硬限制但性能差 |
 
 ### 3. Agent 原生接入 — MCP + Skill + Tool Calling
 
@@ -126,7 +126,7 @@ parameters:
     type: string
     description: Target knowledge collection
   compile_options:
-    extract_entities: true
+    enable_enrich: true
     conflict_strategy: merge
 ```
 
@@ -141,7 +141,7 @@ parameters:
 │  Ingest → Enrich(optional) → Index               │
 ├─────────────────────────────────────────────────┤
 │  L2  Entity Graph                               │
-│  In-memory + SQLite · N-hop BFS (max 3)         │
+│  In-memory + SQLite · N-hop BFS (default 2, max 5) │
 │  Entity/Relation CRUD · Type/Confidence filter   │
 ├─────────────────────────────────────────────────┤
 │  L1  Retrieval Adapter                          │
@@ -295,10 +295,8 @@ vela/
 │       ├── entity.proto              # EntityService
 │       └── compile.proto             # CompileService
 │
-├── mcp/                               # MCP Server
-│   ├── server.go                      # MCP stdio/SSE/HTTP transport
-│   ├── tools.go                       # vela-store, vela-find, vela-compile
-│   └── schema.json                    # MCP tool schema
+├── mcp/                               # MCP 工具定义
+│   └── schema.json                    # MCP tool schema (JSON Schema)
 │
 ├── skill/                             # Skill 定义
 │   ├── vela-knowledge-query.yaml      # 核心检索 skill
@@ -324,7 +322,10 @@ vela/
 │       │   │   ├── memory/
 │       │   │   └── elasticsearch/
 │       │   └── config/
-│       ├── pkg/api/                  # 生成的 Protobuf Go 代码
+│       ├── mcp/                       # MCP Server 实现
+│       │   ├── server.go             # MCP stdio/SSE/HTTP transport
+│       │   └── tools.go             # vela-store, vela-find, vela-compile
+│       ├── pkg/api/                  # 生成的 Protobuf Go 代码 (buf generate)
 │       └── go.mod
 │
 ├── docs/

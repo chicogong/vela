@@ -32,13 +32,16 @@ ANRP 定义了可编译检索引擎的标准接口。Vela 通过 ANRP 暴露知�
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `query` | string | 查询文本 |
-| `collection` | string | 目标集合 |
+| `collections` | repeated string | 目标集合（可跨集合搜索）|
 | `mode` | SearchMode | HYBRID / BM25 / KNN |
 | `top_k` | int32 | 最大结果数 |
 | `filters` | repeated Filter | 过滤条件 |
 | `reranker` | RerankerType | 重排器类型 |
 | `rrf_k` | int32 | RRF rank constant（默认 60）|
 | `candidates_per_strategy` | int32 | 每个 Strategy 的候选数 |
+| `min_score` | double | 最低相关度阈值 |
+| `include_content` | bool | 结果是否包含文档内容 |
+| `include_highlights` | bool | 结果是否包含高亮 |
 | `query_embedding` | repeated float | 预计算查询向量（可选）|
 
 **SearchMode 枚举**：
@@ -109,9 +112,9 @@ ANRP 定义了可编译检索引擎的标准接口。Vela 通过 ANRP 暴露知�
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `id` | string | 实体 ID |
-| `relation_depth` | int32 | 关系遍历深度（默认 1，最大 4）|
+| `include_relations` | bool | 是否包含关系 |
+| `relation_depth` | int32 | 关系遍历深度（默认 2，最大 5）|
 | `relation_types` | repeated string | 关系类型过滤 |
-| `max_results` | int32 | 返回结果上限 |
 
 ### 4. CompileService — 知识编译
 
@@ -124,12 +127,12 @@ ANRP 定义了可编译检索引擎的标准接口。Vela 通过 ANRP 暴露知�
 
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `extract_entities` | bool | true | 是否提取实体 |
-| `generate_wiki` | bool | true | 是否生成概念页 |
-| `resolve_refs` | bool | true | 是否解决交叉引用 |
-| `entity_confidence_threshold` | double | 0.5 | 实体置信度阈值 |
+| `enable_enrich` | bool | true | 是否运行 Enrich Pass（实体提取+冲突处理）|
+| `llm_model` | string | — | Enrich 使用的 LLM 模型 |
+| `entity_confidence_threshold` | double | 0.7 | 实体置信度阈值（0-1）|
 | `concept_source_threshold` | int32 | 2 | 概念阈值（≥N 来源才创建概念页）|
 | `conflict_strategy` | ConflictStrategy | MERGE | 冲突策略 |
+| `max_relation_depth` | int32 | 3 | 编译时实体图遍历最大深度 |
 
 **CompilePhase 枚举**（3-Pass）：
 
@@ -169,7 +172,7 @@ Vela 通过 MCP Server 暴露三个工具：
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | query | string | 是 | 查询文本 |
-| mode | string | 否 | HYBRID/BM25/KNN，默认 HYBRID |
+| mode | string | 否 | hybrid/bm25/knn，默认 hybrid |
 | top_k | integer | 否 | 最大结果数，默认 10 |
 | filters | object | 否 | 过滤条件 |
 
@@ -180,8 +183,8 @@ Vela 通过 MCP Server 暴露三个工具：
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | collection | string | 是 | 目标集合 |
-| extract_entities | boolean | 否 | 是否提取实体，默认 true |
-| conflict_strategy | string | 否 | MERGE/KEEP_BOTH/FLAG，默认 MERGE |
+| enable_enrich | boolean | 否 | 是否运行 Enrich Pass，默认 true |
+| conflict_strategy | string | 否 | merge/keep_both/flag，默认 merge |
 | full_recompile | boolean | 否 | 是否全量重编译，默认 false |
 
 ## 公共类型

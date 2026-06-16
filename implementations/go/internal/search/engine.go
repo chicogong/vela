@@ -29,11 +29,11 @@ func (s *BM25Strategy) Name() string { return "bm25" }
 
 func (s *BM25Strategy) Execute(ctx context.Context, a adapter.Adapter, req *adapter.SearchRequest) ([]adapter.ScoredDoc, error) {
 	bm25Req := &adapter.SearchRequest{
-		Query:    req.Query,
+		Query:      req.Query,
 		Collection: req.Collection,
-		Mode:     "bm25",
-		TopK:     req.CandidatesPerStrategy,
-		Filters:  req.Filters,
+		Mode:       "bm25",
+		TopK:       req.CandidatesPerStrategy,
+		Filters:    req.Filters,
 	}
 	resp, err := a.Search(ctx, bm25Req)
 	if err != nil {
@@ -80,7 +80,7 @@ func RRFFuse(strategyResults map[string][]adapter.ScoredDoc, k int) []adapter.Sc
 	scores := make(map[string]float64)
 	docs := make(map[string]adapter.ScoredDoc)
 
-	for strategyName, results := range strategyResults {
+	for _, results := range strategyResults {
 		for rank, doc := range results {
 			scores[doc.ID] += 1.0 / float64(k+rank+1) // rank is 0-indexed
 			docs[doc.ID] = doc
@@ -172,12 +172,10 @@ func (e *Engine) Search(ctx context.Context, a adapter.Adapter, req *adapter.Sea
 	}
 
 	// 4. Apply reranker if configured.
-	var rerankerApplied string
 	if e.reranker != nil && len(fused) > 0 {
-		var err error
-		fused, err = e.reranker.Rerank(ctx, req.Query, fused)
+		reranked, err := e.reranker.Rerank(ctx, req.Query, fused)
 		if err == nil {
-			rerankerApplied = e.reranker.Name()
+			fused = reranked
 		}
 	}
 

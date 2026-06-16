@@ -48,7 +48,7 @@ client.Ingest(ctx, &anrp.IngestRequest{
 compileResp, _ := client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
     Collection: "company-wiki",
     Options: &anrp.CompileOptions{
-        ExtractEntities: true,
+        EnableEnrich: true,
         ConflictStrategy: anrp.CONFLICT_STRATEGY_MERGE,
         ConceptSourceThreshold: 2,
     },
@@ -71,8 +71,8 @@ resp, _ := client.Search(ctx, &anrp.SearchRequest{
   "tool": "vela-compile",
   "arguments": {
     "collection": "company-wiki",
-    "extract_entities": true,
-    "conflict_strategy": "MERGE"
+    "enable_enrich": true,
+    "conflict_strategy": "merge"
   }
 }
 ```
@@ -140,7 +140,7 @@ resp, _ := client.Search(ctx, &anrp.SearchRequest{
 client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
     Collection: "tech-papers",
     Options: &anrp.CompileOptions{
-        ExtractEntities: true,
+        EnableEnrich: true,
     },
 })
 
@@ -163,7 +163,7 @@ entity, _ := client.GetEntity(ctx, &anrp.GetEntityRequest{
   "tool": "vela-find",
   "arguments": {
     "query": "Transformer 和 Attention 的关系",
-    "mode": "HYBRID",
+    "mode": "hybrid",
     "top_k": 5
   }
 }
@@ -208,7 +208,7 @@ resp, _ := client.Search(ctx, &anrp.SearchRequest{
 client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
     Collection: "test",
     Options: &anrp.CompileOptions{
-        ExtractEntities: true,
+        EnableEnrich: true,
     },
 })
 ```
@@ -269,15 +269,15 @@ storage:
     index_prefix: "vela_"
 
 search:
-  default_mode: HYBRID
+  default_mode: hybrid
   rrf_k: 60
   top_k: 10
 
 compile:
   enabled: true
   enrich_pass:
-    extract_entities: true
-    conflict_strategy: MERGE
+    enable_enrich: true
+    conflict_strategy: merge
     concept_source_threshold: 2
   llm:
     provider: openai
@@ -308,12 +308,12 @@ curl -X POST http://localhost:8080/v1/ingest \
 # 触发编译
 curl -X POST http://localhost:8080/v1/compile \
   -H "Content-Type: application/json" \
-  -d '{"collection": "docs", "options": {"extract_entities": true, "conflict_strategy": "MERGE"}}'
+  -d '{"collection": "docs", "options": {"enable_enrich": true, "conflict_strategy": "merge"}}'
 
 # 搜索编译产物
 curl -X POST http://localhost:8080/v1/search \
   -H "Content-Type: application/json" \
-  -d '{"query": "machine learning", "mode": "HYBRID", "top_k": 10}'
+  -d '{"query": "machine learning", "mode": "hybrid", "top_k": 10}'
 
 # 查询实体 + 2 跳关系
 curl http://localhost:8080/v1/entities/entity-transformer?relation_depth=2
@@ -330,8 +330,8 @@ curl http://localhost:8080/v1/entities/entity-transformer?relation_depth=2
     "name": "vela-compile",
     "arguments": {
       "collection": "docs",
-      "extract_entities": true,
-      "conflict_strategy": "MERGE"
+      "enable_enrich": true,
+      "conflict_strategy": "merge"
     }
   }
 }

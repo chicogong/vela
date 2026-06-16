@@ -1,5 +1,7 @@
 package adapter
 
+import "context"
+
 // Adapter is the storage backend interface.
 // Implement this to add a new storage backend (ES, Milvus, Memory, etc.).
 //

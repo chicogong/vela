@@ -52,7 +52,7 @@ func TestCompilationQuality(t *testing.T) {
     client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
         Collection: "test",
         Options: &anrp.CompileOptions{
-            ExtractEntities: true,
+            EnableEnrich: true,
             ConflictStrategy: anrp.CONFLICT_STRATEGY_MERGE,
         },
     })
@@ -167,12 +167,12 @@ func TestRESTCompileSearchE2E(t *testing.T) {
     assert.Equal(t, 200, resp.StatusCode)
 
     // 2. 编译
-    body = `{"collection":"test","options":{"extract_entities":true,"conflict_strategy":"MERGE"}}`
+    body = `{"collection":"test","options":{"enable_enrich":true,"conflict_strategy":"merge"}}`
     resp = httptest.Post("/v1/compile", body)
     assert.Equal(t, 200, resp.StatusCode)
 
     // 3. 搜索编译产物
-    body = `{"query":"artificial intelligence","mode":"HYBRID","top_k":5}`
+    body = `{"query":"artificial intelligence","mode":"hybrid","top_k":5}`
     resp = httptest.Post("/v1/search", body)
     assert.Equal(t, 200, resp.StatusCode)
 }
@@ -196,14 +196,14 @@ func TestMCPServerIntegration(t *testing.T) {
     // 测试 vela-compile
     result = server.CallTool("vela-compile", map[string]interface{}{
         "collection":       "test",
-        "extract_entities": true,
+        "enable_enrich": true,
     })
     assert.True(t, result.Success)
 
     // 测试 vela-find
     result = server.CallTool("vela-find", map[string]interface{}{
         "query": "hello",
-        "mode":  "HYBRID",
+        "mode":  "hybrid",
         "top_k": 5,
     })
     assert.True(t, result.Success)

@@ -28,7 +28,7 @@
 │  └─────────────────────────────────────────────┘ │
 ├─────────────────────────────────────────────────┤
 │  L2  Entity Graph                               │
-│  In-memory + SQLite · N-hop BFS (max 3)         │
+│  In-memory + SQLite · N-hop BFS (default 2, max 5) │
 │  Entity/Relation CRUD · Type/Confidence filter   │
 ├─────────────────────────────────────────────────┤
 │  L1  Retrieval Adapter                          │
@@ -148,7 +148,7 @@ type Reranker interface {
 
 ### 设计约束
 
-- **最大跳数**：默认 2，硬上限 4——每多一跳结果集可能指数膨胀
+- **最大跳数**：默认 2，硬上限 5——每多一跳结果集可能指数膨胀
 - **持久化**：内存图 + SQLite，重启后自动加载
 - **结果集上限**：N-hop 查询必须设 limit，防止超时
 - **关系类型过滤**：支持按关系类型过滤遍历
@@ -262,7 +262,7 @@ Vela 提供 YAML 格式的 Skill 定义，兼容主流 Agent 平台：
 ```yaml
 # skill/vela-knowledge-query.yaml
 name: vela-knowledge-query
-version: "1.0"
+version: "0.1.0"
 description: Query compiled knowledge and entity relationships
 author: chicogong
 tools:
@@ -276,14 +276,14 @@ tools:
     description: Find compiled knowledge by query
     parameters:
       query: { type: string, required: true }
-      mode: { type: string, enum: [HYBRID, BM25, KNN], default: HYBRID }
+      mode: { type: string, enum: [hybrid, bm25, knn], default: hybrid }
       top_k: { type: integer, default: 10 }
   - name: vela-compile
     description: Compile documents into structured knowledge
     parameters:
       collection: { type: string, required: true }
-      extract_entities: { type: boolean, default: true }
-      conflict_strategy: { type: string, enum: [MERGE, KEEP_BOTH, FLAG], default: MERGE }
+      enable_enrich: { type: boolean, default: true }
+      conflict_strategy: { type: string, enum: [merge, keep_both, flag], default: merge }
 ```
 
 ### Tool Calling (Function Calling)
@@ -302,7 +302,7 @@ Vela 的 REST API 兼容 OpenAI Function Calling 格式：
           "type": "object",
           "properties": {
             "query": { "type": "string" },
-            "mode": { "type": "string", "enum": ["HYBRID", "BM25", "KNN"] }
+            "mode": { "type": "string", "enum": ["hybrid", "bm25", "knn"] }
           },
           "required": ["query"]
         }

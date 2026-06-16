@@ -55,10 +55,7 @@ func (p *EnrichPass) Execute(ctx context.Context, input *PassInput) (*PassOutput
 	// Count sources per entity (concept threshold).
 	sourceCount := make(map[string]int)
 	for _, e := range allEntities {
-		for _, sid := range e.SourceIDs {
-			_ = sid
-			sourceCount[e.ID]++
-		}
+		sourceCount[e.ID] += len(e.SourceIDs)
 	}
 	for i := range allEntities {
 		allEntities[i].SourceCount = sourceCount[allEntities[i].ID]
