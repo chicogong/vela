@@ -389,15 +389,20 @@ vela/
 │       │   ├── eval/                 # 评测框架
 │       │   │   ├── eval.go           # NDCG/Recall/MRR 计算引擎
 │       │   │   └── beir.go           # BEIR 数据集加载器
+│       │   ├── grpcsvc/              # gRPC 服务实现（委托 Client 接口）
 │       │   ├── e2e/                  # 端到端集成测试
 │       │   └── config/
+│       ├── api/v1/                    # protobuf 生成代码（ANRP v1 gRPC）
 │       ├── mcp/                       # MCP Server 实现
-│       │   ├── server.go             # MCP stdio/SSE/HTTP transport
-│       │   └── tools.go             # vela-store, vela-find, vela-compile, vela-compile-status
+│       │   ├── server.go             # MCP stdio + SSE/HTTP transport
+│       │   ├── tools.go             # ToolNames（4 tools）
+│       │   └── server_test.go
 │       └── go.mod
 │
 ├── docs/
 │   ├── architecture.md              # 架构设计详解
+│   ├── protocol-spec.md             # ANRP 协议规格
+│   ├── cli-design-spec.md           # CLI 设计规格
 │   ├── competitive-analysis.md      # 竞品深度分析
 │   ├── scenarios-and-usage.md       # 场景与使用指南
 │   ├── testing-plan.md              # 测试与验证计划

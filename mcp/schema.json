@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Vela MCP Tools",
-  "description": "Three MCP tools exposed by Vela for AI Agent self-discovery and invocation.",
+  "description": "MCP tools exposed by Vela for AI Agent self-discovery and invocation.",
   "tools": [
     {
       "name": "vela-store",
@@ -40,8 +40,7 @@
             "type": "string",
             "enum": ["merge", "keep_both", "flag"],
             "description": "How to resolve multi-source conflicts. Default: merge"
-          },
-          "full_recompile": { "type": "boolean", "description": "Full recompile vs incremental. Default: false" }
+          }
         },
         "required": ["collection"]
       }
@@ -64,6 +63,17 @@
           "relation_depth": { "type": "integer", "description": "Max hop depth for entity expansion. Default: 2, max: 5" }
         },
         "required": ["query", "collection"]
+      }
+    },
+    {
+      "name": "vela-compile-status",
+      "description": "Check the status of an asynchronous compile job. Returns current status (pending/running/completed/failed) and results when completed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string", "description": "Compile job ID (returned by vela-compile)" }
+        },
+        "required": ["job_id"]
       }
     }
   ]

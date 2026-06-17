@@ -6,9 +6,6 @@ implementations/go/vela
 # Go
 implementations/go/vendor/
 
-# Protobuf generated
-implementations/go/pkg/api/
-
 # SQLite
 *.db
 *.db-wal

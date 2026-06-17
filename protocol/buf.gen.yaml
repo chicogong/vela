@@ -1,13 +1,10 @@
 version: v2
 managed:
-  enabled: true
-  override:
-    - file_option: go_package_prefix
-      value: github.com/chicogong/vela/api
+  enabled: false
 plugins:
   - remote: buf.build/protocolbuffers/go
-    out: ../implementations/go/pkg/api
-    opt: paths=source_relative
+    out: ../implementations/go
+    opt: module=github.com/chicogong/vela
   - remote: buf.build/grpc/go
-    out: ../implementations/go/pkg/api
-    opt: paths=source_relative
+    out: ../implementations/go
+    opt: module=github.com/chicogong/vela
