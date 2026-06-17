@@ -13,8 +13,10 @@ import (
 
 	"github.com/chicogong/vela/internal/api"
 	"github.com/chicogong/vela/internal/client"
+	grpcsvc "github.com/chicogong/vela/internal/grpcsvc"
 	mcpserver "github.com/chicogong/vela/mcp"
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc"
 )
 
 var serveCmd = &cobra.Command{
@@ -88,6 +90,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 	log.Printf("  Reranker: %s", cfg.Search.RerankerType)
 	log.Printf("  LLM: model=%s", cfg.LLM.Model)
 	log.Printf("  MCP: %v (transport: %s)", cfg.MCP.Enabled, cfg.MCP.Transport)
+	log.Printf("  gRPC: %v (port: %d)", cfg.Server.GRPC.Enabled, cfg.Server.GRPC.Port)
 	log.Printf("  Entity Graph: persist=%v max_hops=%d", cfg.EntityGraph.Persist, cfg.EntityGraph.MaxHops)
 
 	// Start MCP server if enabled.
@@ -109,6 +112,27 @@ func runServe(cmd *cobra.Command, args []string) error {
 			}()
 		default:
 			log.Printf("MCP transport %q not supported, use 'stdio' or 'sse'", cfg.MCP.Transport)
+		}
+	}
+
+	// Start gRPC server if enabled.
+	if cfg.Server.GRPC.Enabled {
+		grpcLis, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Server.GRPC.Port))
+		if err != nil {
+			log.Printf("gRPC listen failed: %v", err)
+		} else {
+			grpcSrv := grpc.NewServer()
+			grpcsvc.RegisterServices(grpcSrv, localClient)
+			go func() {
+				log.Printf("gRPC server listening on :%d", cfg.Server.GRPC.Port)
+				if err := grpcSrv.Serve(grpcLis); err != nil {
+					log.Printf("gRPC server error: %v", err)
+				}
+			}()
+			go func() {
+				<-ctx.Done()
+				grpcSrv.GracefulStop()
+			}()
 		}
 	}
 

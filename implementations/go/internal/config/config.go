@@ -14,7 +14,13 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	HTTPPort int `yaml:"http_port" mapstructure:"http_port"`
+	HTTPPort int  `yaml:"http_port" mapstructure:"http_port"`
+	GRPC     GRPCConfig `yaml:"grpc" mapstructure:"grpc"`
+}
+
+type GRPCConfig struct {
+	Enabled bool `yaml:"enabled" mapstructure:"enabled"`
+	Port    int  `yaml:"port" mapstructure:"port"`
 }
 
 type StorageConfig struct {
@@ -156,6 +162,10 @@ func DefaultConfig() *Config {
 	return &Config{
 		Server: ServerConfig{
 			HTTPPort: 8080,
+			GRPC: GRPCConfig{
+				Enabled: false,
+				Port:    9090,
+			},
 		},
 		Storage: StorageConfig{
 			Type: "memory",
