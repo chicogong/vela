@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/chicogong/vela/internal/client"
 	"github.com/chicogong/vela/internal/config"
@@ -68,10 +69,10 @@ func TestStoreFindRoundTrip(t *testing.T) {
 
 func TestToolNames(t *testing.T) {
 	names := ToolNames()
-	if len(names) != 3 {
-		t.Fatalf("expected 3 tool names, got %d", len(names))
+	if len(names) != 4 {
+		t.Fatalf("expected 4 tool names, got %d", len(names))
 	}
-	expected := map[string]bool{"vela-store": true, "vela-compile": true, "vela-find": true}
+	expected := map[string]bool{"vela-store": true, "vela-compile": true, "vela-find": true, "vela-compile-status": true}
 	for _, n := range names {
 		if !expected[n] {
 			t.Fatalf("unexpected tool name: %q", n)
@@ -84,8 +85,8 @@ func TestServerTools(t *testing.T) {
 	defer server.client.Close()
 
 	tools := server.Tools()
-	if len(tools) != 3 {
-		t.Fatalf("expected 3 tools, got %d", len(tools))
+	if len(tools) != 4 {
+		t.Fatalf("expected 4 tools, got %d", len(tools))
 	}
 
 	toolNames := make(map[string]bool)
@@ -98,7 +99,7 @@ func TestServerTools(t *testing.T) {
 			t.Fatalf("tool %q has nil input schema", tool.Name)
 		}
 	}
-	for _, name := range []string{"vela-store", "vela-compile", "vela-find"} {
+	for _, name := range []string{"vela-store", "vela-compile", "vela-find", "vela-compile-status"} {
 		if !toolNames[name] {
 			t.Fatalf("expected tool %q to be registered", name)
 		}
@@ -217,7 +218,33 @@ func TestHandleCompile(t *testing.T) {
 
 	var compiled map[string]interface{}
 	json.Unmarshal([]byte(result), &compiled)
-	if compiled["processed"].(float64) == 0 {
+
+	// Compile is async — returns job_id
+	jobID, _ := compiled["job_id"].(string)
+	if jobID == "" {
+		t.Fatal("expected job_id in compile response")
+	}
+
+	// Poll compile status until complete
+	var status map[string]interface{}
+	for i := 0; i < 20; i++ {
+		statusResult, err := server.HandleToolCall(context.Background(), "vela-compile-status", map[string]interface{}{
+			"job_id": jobID,
+		})
+		if err != nil {
+			t.Fatalf("compile status error: %v", err)
+		}
+		json.Unmarshal([]byte(statusResult), &status)
+		if status["status"] == "completed" || status["status"] == "failed" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	if status["status"] != "completed" {
+		t.Fatalf("expected status=completed, got %v (error: %v)", status["status"], status["error"])
+	}
+	if status["processed"].(float64) == 0 {
 		t.Fatal("expected processed > 0")
 	}
 }

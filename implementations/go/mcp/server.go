@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/chicogong/vela/internal/client"
 )
@@ -113,6 +114,17 @@ func (s *Server) registerTools() []Tool {
 				"required": []string{"query", "collection"},
 			},
 		},
+		{
+			Name:        "vela-compile-status",
+			Description: "Check the status of an asynchronous compile job. Returns current status (pending/running/completed/failed) and results when completed.",
+			InputSchema: map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"job_id": map[string]interface{}{"type": "string", "description": "Compile job ID (returned by vela-compile)"},
+				},
+				"required": []string{"job_id"},
+			},
+		},
 	}
 }
 
@@ -130,6 +142,8 @@ func (s *Server) HandleToolCall(ctx context.Context, toolName string, arguments 
 		return s.handleCompile(ctx, arguments)
 	case "vela-find":
 		return s.handleFind(ctx, arguments)
+	case "vela-compile-status":
+		return s.handleCompileStatus(ctx, arguments)
 	default:
 		return "", fmt.Errorf("unknown tool: %s", toolName)
 	}
@@ -237,13 +251,38 @@ func (s *Server) handleFind(ctx context.Context, args map[string]interface{}) (s
 	return string(b), nil
 }
 
+func (s *Server) handleCompileStatus(ctx context.Context, args map[string]interface{}) (string, error) {
+	jobID, _ := args["job_id"].(string)
+	if jobID == "" {
+		return "", fmt.Errorf("job_id is required")
+	}
+
+	result, err := s.client.CompileStatus(ctx, &client.CompileStatusParams{
+		JobID: jobID,
+	})
+	if err != nil {
+		return "", err
+	}
+
+	b, _ := json.Marshal(result)
+	return string(b), nil
+}
+
 // ServeStdio runs the MCP server over stdio transport.
 // This is the primary transport for MCP integrations.
-func (s *Server) ServeStdio() error {
+// The ctx parameter enables graceful shutdown; when cancelled,
+// the server stops reading and returns ctx.Err().
+func (s *Server) ServeStdio(ctx context.Context) error {
 	decoder := json.NewDecoder(os.Stdin)
 	encoder := json.NewEncoder(os.Stdout)
 
 	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+
 		var request map[string]interface{}
 		if err := decoder.Decode(&request); err != nil {
 			if err == io.EOF {
@@ -255,6 +294,13 @@ func (s *Server) ServeStdio() error {
 
 		// Handle MCP protocol messages.
 		method, _ := request["method"].(string)
+
+		// JSON-RPC notifications (requests without an "id" key) must not receive a response.
+		// Per JSON-RPC 2.0 spec, a notification has no "id" member. We check key presence
+		// rather than nil value because id:0 or id:false are valid request IDs, not notifications.
+		if _, hasID := request["id"]; !hasID {
+			continue
+		}
 		id := request["id"]
 
 		switch method {
@@ -277,7 +323,10 @@ func (s *Server) ServeStdio() error {
 			params, _ := request["params"].(map[string]interface{})
 			toolName, _ := params["name"].(string)
 			arguments, _ := params["arguments"].(map[string]interface{})
-			result, err := s.HandleToolCall(context.Background(), toolName, arguments)
+			// Use a timeout context for tool calls to prevent hung operations.
+			toolCtx, toolCancel := context.WithTimeout(ctx, 60*time.Second)
+			defer toolCancel()
+			result, err := s.HandleToolCall(toolCtx, toolName, arguments)
 			if err != nil {
 				s.respond(encoder, id, map[string]interface{}{
 					"content": []map[string]interface{}{

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/chicogong/vela/internal/adapter"
 	"github.com/chicogong/vela/internal/adapter/elasticsearch"
@@ -25,6 +26,7 @@ type LocalClient struct {
 	store     *entity.SQLiteStore // nil when EntityGraph.Persist = false
 	embedder  embedding.Embedder
 	llmClient compile.LLMClient
+	jobStore  *compile.MemoryJobStore
 	cfg       *config.Config
 }
 
@@ -57,7 +59,10 @@ func NewLocalClient(cfg *config.Config) *LocalClient {
 			Dimension: cfg.Embedding.Dimension,
 		})
 	} else {
-		emb = embedding.NewNoopEmbedder(cfg.Embedding.Dimension)
+		// Use HashEmbedder as the default local embedder.
+		// It produces deterministic, non-zero vectors from text content,
+		// enabling kNN/hybrid search without any external API.
+		emb = embedding.NewHashEmbedder(cfg.Embedding.Dimension)
 	}
 
 	// 3. Create reranker
@@ -71,6 +76,8 @@ func NewLocalClient(cfg *config.Config) *LocalClient {
 		})
 	case "tei":
 		reranker = search.NewTEIReranker(cfg.Search.RerankerEndpoint)
+	case "jina":
+		reranker = search.NewJinaReranker(cfg.Search.RerankerAPIKey)
 	default:
 		reranker = &search.NoopReranker{}
 	}
@@ -117,6 +124,7 @@ func NewLocalClient(cfg *config.Config) *LocalClient {
 		store:     store,
 		embedder:  emb,
 		llmClient: llmClient,
+		jobStore:  compile.NewMemoryJobStore(),
 		cfg:       cfg,
 	}
 }
@@ -188,6 +196,7 @@ func (c *LocalClient) Find(ctx context.Context, p *FindParams) (*FindResult, err
 		Collection: p.Collection,
 		Mode:       mode,
 		TopK:       topK,
+		Filters:    convertFilters(p.Filters),
 	}
 
 	// Generate query embedding for kNN/hybrid search
@@ -252,49 +261,116 @@ func (c *LocalClient) Compile(ctx context.Context, p *CompileParams) (*CompileRe
 	opts.EnableEnrich = enableEnrich
 	opts.ConflictStrategy = strings.ToLower(conflictStrategy)
 
-	// 1. Read documents from adapter for the target collection
-	docs, err := c.adapter.ListDocuments(ctx, p.Collection, 0)
-	if err != nil {
-		return nil, fmt.Errorf("read documents for compilation: %w", err)
+	// Chunk config: use params if specified, otherwise keep defaults from DefaultOptions
+	if p.ChunkSize > 0 {
+		opts.ChunkSize = p.ChunkSize
+	}
+	if p.ChunkOverlap > 0 {
+		opts.ChunkOverlap = p.ChunkOverlap
 	}
 
-	// Convert adapter documents to compile documents
-	compileDocs := make([]compile.Document, len(docs))
-	for i, d := range docs {
-		compileDocs[i] = compile.Document{
-			ID:       d.ID,
-			Content:  d.Content,
-			Source:   d.Source,
-			Metadata: d.Metadata,
-		}
-	}
+	// Create job in the store
+	jobID := c.jobStore.Create(p.Collection)
 
-	// 2. Create compiler with injected dependencies
+	// Capture everything needed for the goroutine
+	adapter := c.adapter
+	embedder := c.embedder
 	llmForCompile := c.llmClient
 	graphUpdater := &localGraphUpdater{graph: c.graph, store: c.store}
-	indexer := &localIndexer{
-		adapter:  c.adapter,
-		embedder: c.embedder,
-	}
+	jobStore := c.jobStore
 
-	compiler := compile.NewCompilerWithDeps(llmForCompile, opts, indexer, graphUpdater)
+	// Use a detached context so the goroutine survives request cancellation.
+	// The compile job may outlive the originating HTTP request; using the
+	// request ctx would cause adapter/LLM calls to fail with context.Canceled.
+	// Add a 30-minute timeout to prevent goroutine leaks from hung LLM/API calls.
+	compileCtx, compileCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)
 
-	// 3. Run compilation pipeline with actual documents
-	output, err := compiler.Run(ctx, &compile.PassInput{
-		Documents:  compileDocs,
-		Collection: p.Collection,
-		Options:    opts,
-	})
-	if err != nil {
-		return nil, err
-	}
+	// Copy params to avoid closure capturing a pointer that callers might modify.
+	collection := p.Collection
+	enableEnrichCopy := enableEnrich
+	optsCopy := opts
+
+	// Run compilation asynchronously
+	go func() {
+		defer compileCancel()
+		jobStore.UpdateStatus(jobID, compile.JobRunning, 0, 0, 0, false, "")
+		jobStore.UpdateProgress(jobID, "reading", 0)
+
+		// 1. Read documents from adapter for the target collection
+		docs, err := adapter.ListDocuments(compileCtx, collection, 0)
+		if err != nil {
+			jobStore.UpdateStatus(jobID, compile.JobFailed, 0, 0, 0, false, fmt.Sprintf("read documents: %v", err))
+			return
+		}
+
+		// Update total count
+		if job, ok := jobStore.Get(jobID); ok {
+			jobStore.UpdateProgress(jobID, "reading", job.Processed)
+			_ = job
+		}
+
+		// Convert adapter documents to compile documents
+		compileDocs := make([]compile.Document, len(docs))
+		for i, d := range docs {
+			compileDocs[i] = compile.Document{
+				ID:       d.ID,
+				Content:  d.Content,
+				Source:   d.Source,
+				Metadata: d.Metadata,
+			}
+		}
+
+		// 2. Create compiler with injected dependencies
+		indexer := &localIndexer{
+			adapter:  adapter,
+			embedder: embedder,
+		}
+
+		compiler := compile.NewCompilerWithDeps(llmForCompile, optsCopy, indexer, graphUpdater)
+
+		// 3. Run compilation pipeline with actual documents
+		jobStore.UpdateProgress(jobID, "compiling", 0)
+
+		// Set up progress callback to update job store
+		compiler.SetProgressFunc(func(step string, processed int) {
+			jobStore.UpdateProgress(jobID, step, processed)
+		})
+
+		output, err := compiler.Run(compileCtx, &compile.PassInput{
+			Documents:  compileDocs,
+			Collection: collection,
+			Options:    optsCopy,
+		})
+		if err != nil {
+			jobStore.UpdateStatus(jobID, compile.JobFailed, 0, 0, 0, false, err.Error())
+			return
+		}
+
+		jobStore.UpdateStatus(jobID, compile.JobCompleted, output.Processed, len(output.Entities), len(output.Relations), enableEnrichCopy, "")
+	}()
 
 	return &CompileResult{
-		JobID:     fmt.Sprintf("compile-%s", p.Collection),
-		Processed: output.Processed,
-		Entities:  len(output.Entities),
-		Relations: len(output.Relations),
-		Enriched:  enableEnrich,
+		JobID: jobID,
+	}, nil
+}
+
+func (c *LocalClient) CompileStatus(_ context.Context, p *CompileStatusParams) (*CompileStatusResult, error) {
+	job, ok := c.jobStore.Get(p.JobID)
+	if !ok {
+		return nil, fmt.Errorf("compile job not found: %s", p.JobID)
+	}
+
+	return &CompileStatusResult{
+		JobID:      job.ID,
+		Collection: job.Collection,
+		Status:     string(job.Status),
+		Progress:   job.Progress,
+		Processed:  job.Processed,
+		Total:      job.Total,
+		Entities:   job.Entities,
+		Relations:  job.Relations,
+		Enriched:   job.Enriched,
+		Error:      job.Error,
 	}, nil
 }
 
@@ -372,6 +448,18 @@ func (c *LocalClient) QueryEntities(ctx context.Context, p *QueryEntitiesParams)
 	}
 
 	return result, nil
+}
+
+// convertFilters converts client.Filter to adapter.Filter.
+func convertFilters(filters []Filter) []adapter.Filter {
+	if len(filters) == 0 {
+		return nil
+	}
+	result := make([]adapter.Filter, len(filters))
+	for i, f := range filters {
+		result[i] = adapter.Filter{Field: f.Field, Op: f.Op, Value: f.Value}
+	}
+	return result
 }
 
 // Ensure LocalClient implements Client interface.

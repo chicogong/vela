@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/chicogong/vela/internal/config"
 	"github.com/chicogong/vela/internal/entity"
@@ -256,25 +257,45 @@ func TestLocalClientQueryEntitiesWithFilters(t *testing.T) {
 }
 
 func TestLocalClientCompileWithoutEnrich(t *testing.T) {
-	client := newTestLocalClient()
-	defer client.Close()
+	c := newTestLocalClient()
+	defer c.Close()
 
-	client.Store(context.Background(), &StoreParams{
+	c.Store(context.Background(), &StoreParams{
 		Collection: "test",
 		Documents:  []Document{{ID: "d1", Content: "Hello world", Source: "test"}},
 	})
 
-	result, err := client.Compile(context.Background(), &CompileParams{
+	result, err := c.Compile(context.Background(), &CompileParams{
 		Collection:   "test",
 		EnableEnrich: false,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.Processed == 0 {
+	if result.JobID == "" {
+		t.Fatal("expected job_id to be set")
+	}
+
+	// Poll until compile completes (async)
+	var status *CompileStatusResult
+	for i := 0; i < 20; i++ {
+		status, err = c.CompileStatus(context.Background(), &CompileStatusParams{JobID: result.JobID})
+		if err != nil {
+			t.Fatalf("compile status error: %v", err)
+		}
+		if status.Status == "completed" || status.Status == "failed" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	if status.Status != "completed" {
+		t.Fatalf("expected completed, got %s (error: %s)", status.Status, status.Error)
+	}
+	if status.Processed == 0 {
 		t.Fatal("expected processed > 0")
 	}
-	if result.Enriched != false {
+	if status.Enriched != false {
 		t.Fatal("expected enriched=false")
 	}
 }

@@ -101,7 +101,7 @@ func (p *EnrichPass) Execute(ctx context.Context, input *PassInput) (*PassOutput
 				}
 				// Deduplicate SourceIDs
 				seen := make(map[string]bool)
-				deduped := merged.SourceIDs[:0]
+				deduped := make([]string, 0, len(merged.SourceIDs))
 				for _, sid := range merged.SourceIDs {
 					if !seen[sid] {
 						seen[sid] = true
@@ -111,20 +111,27 @@ func (p *EnrichPass) Execute(ctx context.Context, input *PassInput) (*PassOutput
 				merged.SourceIDs = deduped
 				merged.SourceCount = len(deduped)
 
-				// Replace all occurrences of this entity in allEntities with the merged version
+				// Replace all occurrences of this entity in allEntities with the merged version.
+				// Two-phase: mark first, then compact — avoids delete-while-iterating.
+				firstIdx := -1
 				for i := range allEntities {
 					if allEntities[i].ID == id {
-						allEntities[i] = merged
-						// Remove duplicates (keep only first occurrence)
-						for j := i + 1; j < len(allEntities); {
-							if allEntities[j].ID == id {
-								allEntities = append(allEntities[:j], allEntities[j+1:]...)
-							} else {
-								j++
-							}
+						if firstIdx == -1 {
+							firstIdx = i
+							allEntities[i] = merged
 						}
-						break
 					}
+				}
+				if firstIdx >= 0 {
+					// Compact: remove duplicates after firstIdx
+					write := firstIdx + 1
+					for read := write; read < len(allEntities); read++ {
+						if allEntities[read].ID != id {
+							allEntities[write] = allEntities[read]
+							write++
+						}
+					}
+					allEntities = allEntities[:write]
 				}
 			case "flag":
 				warnings = append(warnings, "entity "+id+" ("+group[0].Name+") has conflicting information from "+fmt.Sprintf("%d sources", len(group))+", flagged for human review")

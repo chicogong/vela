@@ -121,7 +121,7 @@
 |------|----------------|-------------|
 | **混合检索** | 6 家竞品全有，ES 原生 30 行搞定 | 保留实现，不作为核心卖点 |
 | **Strategy 可插拔** | 设计模式不是差异化，是工程基础 | 保留接口，不作为核心卖点 |
-| **内置 Reranker** | 模型才是差异化，"内置"只是省 1 天部署 | 保留接口，不作为核心卖点 |
+| **内置 Reranker** | 3 种实现（CrossEncoder / TEI / Jina），覆盖自部署和云端场景 | 保留接口，不作为核心卖点 |
 
 ---
 
@@ -195,7 +195,7 @@
 
 | 产品 | CLI 形态 | 命令覆盖 | 模式 | 语言 | 5 分钟可体验 |
 |------|---------|---------|------|------|------------|
-| **Vela** | `vela` 原生 CLI | store / find / compile / entity / serve / version | **Hybrid（LocalClient 进程内 + HTTPClient 远程）** | Go | ✅ 零配置 |
+| **Vela** | `vela` 原生 CLI | store / find / compile / entity / eval / serve / version | **Hybrid（LocalClient 进程内 + HTTPClient 远程）** | Go | ✅ 零配置 |
 | **LightRAG** | `lightrag-hku[api]` 启动 server + 第三方 `lightrag-cli`（`lg`） | query / doc / graph / health / config | 仅远程（需先启 server） | Python + Go(第三方) | ❌ 需 pip install + 启动 server |
 | **RAGFlow** | `ragflow-cli` | 用户管理 / 服务监控 / 数据集管理 | 仅远程（需 admin server） | Python | ❌ 仅管理操作，无检索/编译 |
 | **Infinity** | `infinity_emb v2`（仅模型部署） | 模型配置 | 仅服务部署 | Python | ❌ 无用户检索/写入 CLI |

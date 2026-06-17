@@ -114,7 +114,24 @@ type Reranker interface {
 }
 ```
 
-内置 NoopReranker + CrossEncoderReranker。这是**工程便利**，不是核心差异化——Cohere Rerank 3 行代码就能做到。
+内置 NoopReranker + CrossEncoderReranker + TEIReranker + JinaReranker。这是**工程便利**，不是核心差异化——Cohere Rerank 3 行代码就能做到。
+
+| Reranker | 适用场景 | 说明 |
+|----------|---------|------|
+| NoopReranker | 默认/测试 | 不重排，直接返回 |
+| CrossEncoderReranker | 自部署 | 通用 cross-encoder API，兼容 bge-reranker 等模型 |
+| TEIReranker | 本地 GPU | HuggingFace TEI 端点，推荐 bge-reranker-v2-m3 |
+| JinaReranker | 云端 API | Jina Rerank API，零部署成本 |
+
+配置方式（`vela.yaml`）：
+
+```yaml
+search:
+  reranker_type: tei          # none / cross_encoder / tei / jina
+  reranker_endpoint: http://localhost:8188/rerank
+  reranker_api_key: ""        # Jina 或 cross_encoder 的 API Key
+  reranker_model: ""          # cross_encoder 的模型名
+```
 
 ### Adapter 选型
 
@@ -243,15 +260,62 @@ type Reranker interface {
 
 ## Agent 原生接入
 
+### Client 接口模式
+
+Vela 采用 Hybrid Client 架构（类似 docker CLI）：
+
+```go
+// Client 接口 — CLI 和 MCP Server 共用，杜绝逻辑分叉
+type Client interface {
+    Store(ctx, StoreParams) → StoreResult
+    Find(ctx, FindParams) → FindResult
+    Compile(ctx, CompileParams) → CompileResult
+    CompileStatus(ctx, CompileStatusParams) → CompileStatusResult
+    GetEntity(ctx, GetEntityParams) → GetEntityResult
+    QueryEntities(ctx, QueryEntitiesParams) → QueryEntitiesResult
+}
+```
+
+| 实现 | 场景 | 说明 |
+|------|------|------|
+| **LocalClient** | 默认，零配置 | in-process 直接调用 engine/adapter/graph |
+| **HTTPClient** | `--server URL` | 远程模式，REST API 调用 Vela 服务器 |
+
+**关键设计**：MCP Server 的 `HandleToolCall` 也走 Client 接口。本地模式下 MCP 直接调 LocalClient，远程模式下 MCP 调 HTTPClient——Agent 不需要知道后端在哪里。
+
+### CLI 命令结构
+
+```
+vela serve                    # 启动服务器（REST + MCP）
+vela store --collection NAME  # 写入文档（自动 embedding）
+vela find "query"             # 检索（hybrid/bm25/knn + rerank）+ filters
+vela compile --collection NAME # 触发知识编译（异步，默认同步等待）
+vela entity get|query|neighbors # 实体图操作
+vela eval --dataset beir-sample # 评测检索质量
+vela version                  # 版本信息
+```
+
+**全局 Flags**：`--server URL`（远程模式）、`--output json|table`、`--config FILE`、`--verbose`
+
+### Embedding 服务
+
+| 实现 | 适用场景 | 说明 |
+|------|---------|------|
+| **HashEmbedder** | 默认，零配置 | FNV-1a → xorshift64 → 归一化，确定性非零向量 |
+| **OpenAIEmbedder** | 生产环境 | OpenAI-compatible API，真实语义向量 |
+
+**设计选择**：默认 HashEmbedder 让 kNN/hybrid 搜索开箱即用，无需 API Key。生产环境切换到 OpenAIEmbedder 获得真实语义质量。
+
 ### MCP Server
 
-Vela 内置 MCP Server，提供三个工具：
+Vela 内置 MCP Server，提供四个工具：
 
 | Tool | 功能 | 参数 |
 |------|------|------|
 | `vela-store` | 写入文档 | collection, documents[], source |
 | `vela-find` | 查询编译产物 | query, mode, top_k, filters |
 | `vela-compile` | 触发知识编译 | collection, options |
+| `vela-compile-status` | 查询编译状态 | job_id |
 
 MCP Transport 支持：stdio / SSE / HTTP
 

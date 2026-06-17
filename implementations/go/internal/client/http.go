@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
 
 // HTTPClient calls Vela REST API over HTTP.
@@ -19,8 +20,15 @@ type HTTPClient struct {
 // NewHTTPClient creates an HTTP client that talks to a Vela server.
 func NewHTTPClient(serverURL string) *HTTPClient {
 	return &HTTPClient{
-		baseURL:    serverURL,
-		httpClient: &http.Client{},
+		baseURL: serverURL,
+		httpClient: &http.Client{
+			Timeout: 30 * time.Second,
+			Transport: &http.Transport{
+				MaxIdleConns:        100,
+				MaxIdleConnsPerHost: 10,
+				IdleConnTimeout:     90 * time.Second,
+			},
+		},
 	}
 }
 
@@ -44,25 +52,6 @@ func (c *HTTPClient) Store(ctx context.Context, p *StoreParams) (*StoreResult, e
 	var result StoreResult
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, fmt.Errorf("failed to decode store response: %w", err)
-	}
-	return &result, nil
-}
-
-func (c *HTTPClient) Find(ctx context.Context, p *FindParams) (*FindResult, error) {
-	body, _ := json.Marshal(p)
-	resp, err := c.doRequest(ctx, "POST", "/v1/search", body)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, c.parseError(resp)
-	}
-
-	var result FindResult
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("failed to decode find response: %w", err)
 	}
 	return &result, nil
 }
@@ -124,6 +113,62 @@ func (c *HTTPClient) QueryEntities(ctx context.Context, p *QueryEntitiesParams) 
 	return &result, nil
 }
 
+func (c *HTTPClient) CompileStatus(ctx context.Context, p *CompileStatusParams) (*CompileStatusResult, error) {
+	path := fmt.Sprintf("/v1/compile/%s", p.JobID)
+	resp, err := c.doRequest(ctx, "GET", path, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result CompileStatusResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode compile status response: %w", err)
+	}
+	return &result, nil
+}
+
+func (c *HTTPClient) Find(ctx context.Context, p *FindParams) (*FindResult, error) {
+	// Build request body with filters included
+	type findRequest struct {
+		Query          string   `json:"query"`
+		Collection     string   `json:"collection"`
+		Mode           string   `json:"mode,omitempty"`
+		TopK           int      `json:"top_k,omitempty"`
+		ExpandEntities bool     `json:"expand_entities,omitempty"`
+		RelationDepth  int      `json:"relation_depth,omitempty"`
+		Filters        []Filter `json:"filters,omitempty"`
+	}
+	body, _ := json.Marshal(findRequest{
+		Query:          p.Query,
+		Collection:     p.Collection,
+		Mode:           p.Mode,
+		TopK:           p.TopK,
+		ExpandEntities: p.ExpandEntities,
+		RelationDepth:  p.RelationDepth,
+		Filters:        p.Filters,
+	})
+	resp, err := c.doRequest(ctx, "POST", "/v1/search", body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result FindResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode find response: %w", err)
+	}
+	return &result, nil
+}
+
 // doRequest sends an HTTP request to the Vela server.
 func (c *HTTPClient) doRequest(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
 	url := c.baseURL + path
@@ -147,7 +192,7 @@ func (c *HTTPClient) doRequest(ctx context.Context, method, path string, body []
 
 // parseError extracts error information from a non-2xx response.
 func (c *HTTPClient) parseError(resp *http.Response) error {
-	respBody, _ := io.ReadAll(resp.Body)
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 
 	var errResp struct {
 		Error struct {

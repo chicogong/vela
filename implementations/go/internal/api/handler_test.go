@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/chicogong/vela/internal/client"
 	"github.com/chicogong/vela/internal/config"
@@ -214,6 +215,52 @@ func TestSearchMissingQuery(t *testing.T) {
 	}
 }
 
+func TestSearchWithFilters(t *testing.T) {
+	h, cleanup := setupTestHandler(t)
+	defer cleanup()
+
+	// Ingest docs with metadata
+	ingestPayload, _ := json.Marshal(ingestRequest{
+		Collection: "filter-col",
+		Documents: []jsonDocument{
+			{ID: "f1", Content: "golang tutorial", Metadata: map[string]string{"lang": "go", "year": "2024"}},
+			{ID: "f2", Content: "python tutorial", Metadata: map[string]string{"lang": "python", "year": "2023"}},
+		},
+	})
+	req := httptest.NewRequest("POST", "/v1/ingest", bytes.NewReader(ingestPayload))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Result().StatusCode != http.StatusOK {
+		t.Fatal("ingest failed")
+	}
+
+	// Search with filter: lang=go
+	searchPayload := `{"query":"tutorial","collection":"filter-col","mode":"bm25","filters":[{"field":"lang","op":"eq","value":"go"}]}`
+	req = httptest.NewRequest("POST", "/v1/search", bytes.NewBufferString(searchPayload))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+
+	resp := w.Result()
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		t.Fatalf("expected 200, got %d: %s", resp.StatusCode, body)
+	}
+
+	var result map[string]interface{}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatalf("failed to decode: %v", err)
+	}
+
+	results, _ := result["results"].([]interface{})
+	if len(results) != 1 {
+		t.Fatalf("expected 1 filtered result, got %d", len(results))
+	}
+}
+
 // ---- Compile ----
 
 func TestCompileEndpoint(t *testing.T) {
@@ -270,11 +317,46 @@ func TestCompileStatusEndpoint(t *testing.T) {
 	h, cleanup := setupTestHandler(t)
 	defer cleanup()
 
-	req := httptest.NewRequest("GET", "/v1/compile/job-123", nil)
+	// First, trigger a compile to get a real job ID
+	// Ingest a document first
+	ingestBody := `{"collection":"status-test","documents":[{"id":"d1","content":"test content"}]}`
+	req := httptest.NewRequest("POST", "/v1/ingest", bytes.NewBufferString(ingestBody))
+	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Result().StatusCode != http.StatusOK {
+		t.Fatalf("ingest failed: %d", w.Result().StatusCode)
+	}
+
+	// Trigger compile
+	compileBody := `{"collection":"status-test","enable_enrich":false}`
+	req = httptest.NewRequest("POST", "/v1/compile", bytes.NewBufferString(compileBody))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
 	resp := w.Result()
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d", resp.StatusCode)
+	}
+
+	var compileResult map[string]interface{}
+	json.NewDecoder(resp.Body).Decode(&compileResult)
+	jobID, _ := compileResult["job_id"].(string)
+	if jobID == "" {
+		t.Fatal("expected job_id in compile response")
+	}
+
+	// Wait for async compile to complete
+	time.Sleep(200 * time.Millisecond)
+
+	// Now check status
+	req = httptest.NewRequest("GET", "/v1/compile/"+jobID, nil)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+
+	resp = w.Result()
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
@@ -284,9 +366,6 @@ func TestCompileStatusEndpoint(t *testing.T) {
 	var body map[string]interface{}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("failed to decode: %v", err)
-	}
-	if body["job_id"] != "job-123" {
-		t.Fatalf("expected job_id=job-123, got %v", body["job_id"])
 	}
 	if body["status"] != "completed" {
 		t.Fatalf("expected status=completed, got %v", body["status"])

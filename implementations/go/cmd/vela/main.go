@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 
 	"github.com/chicogong/vela/internal/client"
@@ -10,32 +11,41 @@ import (
 	"github.com/spf13/viper"
 )
 
+// mustBindEnv is a helper that panics on BindEnv errors.
+// BindEnv should never fail with valid key/env pairs, so a panic
+// indicates a programming error that should be caught immediately.
+func mustBindEnv(key, env string) {
+	if err := viper.BindEnv(key, env); err != nil {
+		log.Fatalf("vela: bind env %s -> %s: %v", env, key, err)
+	}
+}
+
 // bindNestedEnvVars registers explicit env var bindings for nested config keys.
 // Viper's AutomaticEnv only handles one-level nesting (VELA_FOO_BAR -> foo.bar).
 // For deeper keys like storage.elasticsearch.addresses, we need BindEnv.
 func bindNestedEnvVars() {
 	// Storage / Elasticsearch
-	_ = viper.BindEnv("storage.elasticsearch.addresses", "VELA_STORAGE_ELASTICSEARCH_ADDRESSES")
-	_ = viper.BindEnv("storage.elasticsearch.username", "VELA_STORAGE_ELASTICSEARCH_USERNAME")
-	_ = viper.BindEnv("storage.elasticsearch.password", "VELA_STORAGE_ELASTICSEARCH_PASSWORD")
-	_ = viper.BindEnv("storage.elasticsearch.index_prefix", "VELA_STORAGE_ELASTICSEARCH_INDEX_PREFIX")
-	_ = viper.BindEnv("storage.elasticsearch.embedding_dim", "VELA_STORAGE_ELASTICSEARCH_EMBEDDING_DIM")
+	mustBindEnv("storage.elasticsearch.addresses", "VELA_STORAGE_ELASTICSEARCH_ADDRESSES")
+	mustBindEnv("storage.elasticsearch.username", "VELA_STORAGE_ELASTICSEARCH_USERNAME")
+	mustBindEnv("storage.elasticsearch.password", "VELA_STORAGE_ELASTICSEARCH_PASSWORD")
+	mustBindEnv("storage.elasticsearch.index_prefix", "VELA_STORAGE_ELASTICSEARCH_INDEX_PREFIX")
+	mustBindEnv("storage.elasticsearch.embedding_dim", "VELA_STORAGE_ELASTICSEARCH_EMBEDDING_DIM")
 
 	// Search
-	_ = viper.BindEnv("search.reranker_type", "VELA_SEARCH_RERANKER_TYPE")
-	_ = viper.BindEnv("search.reranker_endpoint", "VELA_SEARCH_RERANKER_ENDPOINT")
-	_ = viper.BindEnv("search.reranker_model", "VELA_SEARCH_RERANKER_MODEL")
-	_ = viper.BindEnv("search.reranker_api_key", "VELA_SEARCH_RERANKER_API_KEY")
+	mustBindEnv("search.reranker_type", "VELA_SEARCH_RERANKER_TYPE")
+	mustBindEnv("search.reranker_endpoint", "VELA_SEARCH_RERANKER_ENDPOINT")
+	mustBindEnv("search.reranker_model", "VELA_SEARCH_RERANKER_MODEL")
+	mustBindEnv("search.reranker_api_key", "VELA_SEARCH_RERANKER_API_KEY")
 
 	// Entity graph
-	_ = viper.BindEnv("entity_graph.persist", "VELA_ENTITY_GRAPH_PERSIST")
-	_ = viper.BindEnv("entity_graph.sqlite_path", "VELA_ENTITY_GRAPH_SQLITE_PATH")
-	_ = viper.BindEnv("entity_graph.max_hops", "VELA_ENTITY_GRAPH_MAX_HOPS")
+	mustBindEnv("entity_graph.persist", "VELA_ENTITY_GRAPH_PERSIST")
+	mustBindEnv("entity_graph.sqlite_path", "VELA_ENTITY_GRAPH_SQLITE_PATH")
+	mustBindEnv("entity_graph.max_hops", "VELA_ENTITY_GRAPH_MAX_HOPS")
 
 	// LLM
-	_ = viper.BindEnv("llm.base_url", "VELA_LLM_BASE_URL")
-	_ = viper.BindEnv("llm.api_key", "VELA_LLM_API_KEY")
-	_ = viper.BindEnv("llm.model", "VELA_LLM_MODEL")
+	mustBindEnv("llm.base_url", "VELA_LLM_BASE_URL")
+	mustBindEnv("llm.api_key", "VELA_LLM_API_KEY")
+	mustBindEnv("llm.model", "VELA_LLM_MODEL")
 }
 
 var (
@@ -112,6 +122,7 @@ func loadConfig() *config.Config {
 	// This handles: YAML file, VELA_ prefixed env vars, and bound pflags.
 	if err := viper.Unmarshal(cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "vela: config unmarshal failed: %v\n", err)
+		os.Exit(1)
 	}
 
 	return cfg

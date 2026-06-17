@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"time"
 )
@@ -116,9 +117,13 @@ func (e *OpenAIEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]fl
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("embedding API returned HTTP %d: %s", resp.StatusCode, string(data))
 	}
 
 	var embResp embeddingResponse
@@ -133,6 +138,9 @@ func (e *OpenAIEmbedder) EmbedBatch(ctx context.Context, texts []string) ([][]fl
 	// Sort by index to ensure correct order
 	results := make([][]float64, len(embResp.Data))
 	for _, d := range embResp.Data {
+		if d.Index < 0 || d.Index >= len(results) {
+			continue
+		}
 		results[d.Index] = d.Embedding
 	}
 
@@ -144,6 +152,8 @@ func (e *OpenAIEmbedder) Dimension() int {
 }
 
 // NoopEmbedder returns zero vectors (for testing without an API key).
+// DEPRECATED: Use HashEmbedder instead — it produces deterministic, non-zero
+// vectors that actually support kNN/hybrid search.
 type NoopEmbedder struct {
 	dim int
 }
@@ -171,4 +181,91 @@ func (e *NoopEmbedder) EmbedBatch(_ context.Context, texts []string) ([][]float6
 
 func (e *NoopEmbedder) Dimension() int {
 	return e.dim
+}
+
+// HashEmbedder generates deterministic pseudo-random vectors from text content.
+// It uses FNV-1a hash as a seed for a simple PRNG, producing unit-normalized
+// vectors that are: (a) deterministic — same text always produces the same vector,
+// (b) distinct — different texts produce different vectors with high probability,
+// (c) zero-dependency — no external API or ML runtime needed.
+//
+// While not semantically meaningful like a real embedding model, HashEmbedder
+// enables kNN and hybrid search to function without an API key, which is
+// critical for Vela's "5-minute experience" goal.
+type HashEmbedder struct {
+	dim int
+}
+
+// NewHashEmbedder creates a hash-based embedder with the given vector dimension.
+func NewHashEmbedder(dim int) *HashEmbedder {
+	if dim <= 0 {
+		dim = 256 // smaller default since these aren't real embeddings
+	}
+	return &HashEmbedder{dim: dim}
+}
+
+func (e *HashEmbedder) Embed(_ context.Context, text string) ([]float64, error) {
+	return hashVector(text, e.dim), nil
+}
+
+func (e *HashEmbedder) EmbedBatch(_ context.Context, texts []string) ([][]float64, error) {
+	vecs := make([][]float64, len(texts))
+	for i, text := range texts {
+		vecs[i] = hashVector(text, e.dim)
+	}
+	return vecs, nil
+}
+
+func (e *HashEmbedder) Dimension() int {
+	return e.dim
+}
+
+// hashVector generates a deterministic pseudo-random vector from text.
+// Uses FNV-1a hash to seed a simple xorshift PRNG, then normalizes to unit length.
+func hashVector(text string, dim int) []float64 {
+	// FNV-1a hash to get a 64-bit seed
+	h := fnv1aHash(text)
+
+	// xorshift64 PRNG seeded from the hash
+	state := h
+	next := func() uint64 {
+		state ^= state << 13
+		state ^= state >> 7
+		state ^= state << 17
+		return state
+	}
+
+	// Generate vector components
+	vec := make([]float64, dim)
+	var norm float64
+	for i := range vec {
+		// Map uint64 to float64 in [-1, 1]
+		v := float64(int64(next())) / float64(1<<63)
+		vec[i] = v
+		norm += v * v
+	}
+
+	// Normalize to unit length (required for cosine similarity)
+	if norm > 0 {
+		invNorm := 1.0 / math.Sqrt(norm)
+		for i := range vec {
+			vec[i] *= invNorm
+		}
+	}
+
+	return vec
+}
+
+// fnv1aHash computes the FNV-1a 64-bit hash of a string.
+func fnv1aHash(s string) uint64 {
+	const (
+		offsetBasis = 14695981039346656037
+		prime       = 1099511628211
+	)
+	h := uint64(offsetBasis)
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= prime
+	}
+	return h
 }

@@ -60,9 +60,15 @@ func NewSQLiteStore(path string) (*SQLiteStore, error) {
 
 // SaveEntity persists an entity.
 func (s *SQLiteStore) SaveEntity(e *Entity) error {
-	propsJSON, _ := json.Marshal(e.Properties)
-	aliasesJSON, _ := json.Marshal(e.Aliases)
-	_, err := s.db.Exec(`
+	propsJSON, err := json.Marshal(e.Properties)
+	if err != nil {
+		return fmt.Errorf("marshal properties: %w", err)
+	}
+	aliasesJSON, err := json.Marshal(e.Aliases)
+	if err != nil {
+		return fmt.Errorf("marshal aliases: %w", err)
+	}
+	_, err = s.db.Exec(`
 		INSERT OR REPLACE INTO entities (id, name, type, confidence, source_count, collection, properties, aliases)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`, e.ID, e.Name, e.Type, e.Confidence, e.SourceCount, e.Collection, string(propsJSON), string(aliasesJSON))

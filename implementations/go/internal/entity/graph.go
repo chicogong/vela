@@ -61,11 +61,16 @@ func (g *Graph) AddRelation(r *Relation) {
 }
 
 // GetEntity retrieves an entity by ID.
+// Returns a copy to prevent data races from concurrent modification.
 func (g *Graph) GetEntity(id string) (*Entity, bool) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	e, ok := g.entities[id]
-	return e, ok
+	if !ok {
+		return nil, false
+	}
+	copy := *e
+	return &copy, true
 }
 
 // QueryEntities queries entities with filters.
@@ -104,8 +109,8 @@ func (g *Graph) DeleteEntity(id string) bool {
 	}
 	delete(g.entities, id)
 	// Remove relations referencing this entity.
-	g.outgoing[id] = nil
-	g.incoming[id] = nil
+	delete(g.outgoing, id)
+	delete(g.incoming, id)
 	var filtered []*Relation
 	for _, r := range g.relations {
 		if r.SourceID != id && r.TargetID != id {
@@ -152,18 +157,30 @@ func (g *Graph) rebuildIndex(entityID string) {
 	}
 }
 
-// GetOutgoing returns outgoing relations from an entity.
+// GetOutgoing returns a copy of outgoing relations from an entity.
 func (g *Graph) GetOutgoing(entityID string) []*Relation {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
-	return g.outgoing[entityID]
+	orig := g.outgoing[entityID]
+	out := make([]*Relation, len(orig))
+	for i, r := range orig {
+		rCopy := *r
+		out[i] = &rCopy
+	}
+	return out
 }
 
-// GetIncoming returns incoming relations to an entity.
+// GetIncoming returns a copy of incoming relations to an entity.
 func (g *Graph) GetIncoming(entityID string) []*Relation {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
-	return g.incoming[entityID]
+	orig := g.incoming[entityID]
+	out := make([]*Relation, len(orig))
+	for i, r := range orig {
+		rCopy := *r
+		out[i] = &rCopy
+	}
+	return out
 }
 
 // Neighbors returns entities connected to the given entity within N hops.

@@ -37,7 +37,7 @@
 
 ```go
 // 1. 写入文档
-client.Ingest(ctx, &anrp.IngestRequest{
+client.Store(ctx, &client.StoreParams{
     Collection: "company-wiki",
     Documents:  wikiDocs,
     Source:     "wiki",
@@ -45,20 +45,18 @@ client.Ingest(ctx, &anrp.IngestRequest{
 })
 
 // 2. 编译知识（核心差异化！）
-compileResp, _ := client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
+compileResp, _ := client.Compile(ctx, &client.CompileParams{
     Collection: "company-wiki",
-    Options: &anrp.CompileOptions{
-        EnableEnrich: true,
-        ConflictStrategy: anrp.CONFLICT_STRATEGY_MERGE,
-        ConceptSourceThreshold: 2,
-    },
+    EnableEnrich: true,
+    ConflictStrategy: "merge",
 })
 
 // 3. 查询编译产物（低成本、高质量）
-resp, _ := client.Search(ctx, &anrp.SearchRequest{
-    Query: "公司报销流程是什么",
-    Mode:  anrp.SEARCH_MODE_HYBRID,
-    TopK:  10,
+resp, _ := client.Find(ctx, &client.FindParams{
+    Query:      "公司报销流程是什么",
+    Collection: "company-wiki",
+    Mode:       "hybrid",
+    TopK:       10,
 })
 // 编译后的查询：更快、更准、更省 token
 ```
@@ -91,31 +89,30 @@ resp, _ := client.Search(ctx, &anrp.SearchRequest{
 
 ```go
 // 1. 多源写入
-client.Ingest(ctx, &anrp.IngestRequest{
+client.Store(ctx, &client.StoreParams{
     Collection: "knowledge-base",
     Documents:  wikiDocs,
     Source:     "wiki",
 })
-client.Ingest(ctx, &anrp.IngestRequest{
+client.Store(ctx, &client.StoreParams{
     Collection: "knowledge-base",
     Documents:  feishuDocs,
     Source:     "feishu",
 })
 
 // 2. 编译时自动整合冲突
-client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
-    Collection: "knowledge-base",
-    Options: &anrp.CompileOptions{
-        ConflictStrategy: anrp.CONFLICT_STRATEGY_MERGE,
-        ConceptSourceThreshold: 2,  // ≥2 个来源才创建概念页
-    },
+client.Compile(ctx, &client.CompileParams{
+    Collection:       "knowledge-base",
+    EnableEnrich:     true,
+    ConflictStrategy: "merge",
 })
 
 // 3. 查询编译产物——冲突已解决
-resp, _ := client.Search(ctx, &anrp.SearchRequest{
-    Query: "iPhone 15 什么时候发布",
-    Mode:  anrp.SEARCH_MODE_HYBRID,
-    TopK:  5,
+resp, _ := client.Find(ctx, &client.FindParams{
+    Query:      "iPhone 15 什么时候发布",
+    Collection: "knowledge-base",
+    Mode:       "hybrid",
+    TopK:       5,
 })
 ```
 
@@ -137,18 +134,15 @@ resp, _ := client.Search(ctx, &anrp.SearchRequest{
 
 ```go
 // 1. 知识编译自动提取实体和关系
-client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
-    Collection: "tech-papers",
-    Options: &anrp.CompileOptions{
-        EnableEnrich: true,
-    },
+client.Compile(ctx, &client.CompileParams{
+    Collection:   "tech-papers",
+    EnableEnrich: true,
 })
 
 // 2. 引擎级 N-hop 遍历（< 10ms）
-entity, _ := client.GetEntity(ctx, &anrp.GetEntityRequest{
-    Id:            "entity-transformer",
+entity, _ := client.GetEntity(ctx, &client.GetEntityParams{
+    ID:            "entity-transformer",
     RelationDepth: 2,
-    RelationTypes:  []string{"invented_by", "is_type_of"},
 })
 // entity.Relations:
 //   Transformer --invented_by--> Google Brain
@@ -188,28 +182,26 @@ entity, _ := client.GetEntity(ctx, &anrp.GetEntityRequest{
 ```go
 // 1. 使用 Memory Adapter，零依赖
 cfg := config.DefaultConfig()  // 默认 memory adapter
-server := vela.NewServer(cfg)
+c := client.NewLocalClient(cfg)
 
 // 2. 写入文档，不走 Enrich（零 LLM 成本）
-client.Ingest(ctx, &anrp.IngestRequest{
+c.Store(ctx, &client.StoreParams{
     Collection: "test",
     Documents:  testDocs,
-    AutoEmbed:  false,
 })
 
 // 3. 立即可检索
-resp, _ := client.Search(ctx, &anrp.SearchRequest{
-    Query: "test query",
-    Mode:  anrp.SEARCH_MODE_HYBRID,
-    TopK:  5,
+resp, _ := c.Find(ctx, &client.FindParams{
+    Query:      "test query",
+    Collection: "test",
+    Mode:       "hybrid",
+    TopK:       5,
 })
 
 // 4. 按需开启编译
-client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
-    Collection: "test",
-    Options: &anrp.CompileOptions{
-        EnableEnrich: true,
-    },
+c.Compile(ctx, &client.CompileParams{
+    Collection:   "test",
+    EnableEnrich: true,
 })
 ```
 
@@ -259,42 +251,46 @@ make build
 ```yaml
 # config/vela.yaml
 server:
-  grpc_port: 50051
   http_port: 8080
 
 storage:
-  adapter: elasticsearch    # memory | elasticsearch | infinity
+  type: elasticsearch    # memory | elasticsearch
   elasticsearch:
     addresses: ["http://localhost:9200"]
     index_prefix: "vela_"
 
 search:
   default_mode: hybrid
-  rrf_k: 60
-  top_k: 10
+  rrf_constant: 60
+  default_top_k: 10
+  reranker_type: none     # none | cross_encoder | tei | jina
+  reranker_endpoint: ""
+  reranker_api_key: ""
 
 compile:
-  enabled: true
-  enrich_pass:
-    enable_enrich: true
-    conflict_strategy: merge
-    concept_source_threshold: 2
-  llm:
-    provider: openai
-    model: gpt-4o-mini
+  enable_enrich: true
+  conflict_strategy: merge
+  concept_source_threshold: 2
+  chunk_size: 512
+  chunk_overlap: 64
+
+embedding:
+  enabled: false
+  model: text-embedding-3-small
+  dimension: 1024
+
+llm:
+  model: gpt-4
 
 mcp:
   enabled: true
   transport: stdio       # stdio | sse | http
-  tools:
-    - vela-store
-    - vela-find
-    - vela-compile
+  port: 8081
 
 entity_graph:
-  max_hops: 2
-  persistence: sqlite    # sqlite | memory-only
+  persist: false
   sqlite_path: ./vela_entities.db
+  max_hops: 3
 ```
 
 ### 3.3 REST 调用（一等公民）
@@ -337,18 +333,27 @@ curl http://localhost:8080/v1/entities/entity-transformer?relation_depth=2
 }
 ```
 
-### 3.5 gRPC 调用（高性能场景）
+### 3.5 Go SDK 调用（高性能场景）
 
 ```go
-import anrp "github.com/chicogong/vela/pkg/api/anrp/v1"
+import "github.com/chicogong/vela/internal/client"
 
-conn, _ := grpc.Dial("localhost:50051", grpc.WithInsecure())
-client := anrp.NewSearchServiceClient(conn)
+// 本地模式 — 零配置，进程内调用
+c := client.NewLocalClient(cfg)
+resp, _ := c.Find(ctx, &client.FindParams{
+    Query:      "machine learning tutorial",
+    Collection: "papers",
+    Mode:       "hybrid",
+    TopK:       10,
+})
 
-resp, _ := client.Search(ctx, &anrp.SearchRequest{
-    Query: "machine learning tutorial",
-    Mode:  anrp.SEARCH_MODE_HYBRID,
-    TopK:  10,
+// 远程模式 — 连接 Vela 服务器
+c := client.NewHTTPClient("http://localhost:8080")
+resp, _ := c.Find(ctx, &client.FindParams{
+    Query:      "machine learning tutorial",
+    Collection: "papers",
+    Mode:       "hybrid",
+    TopK:       10,
 })
 ```
 

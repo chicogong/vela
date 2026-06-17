@@ -152,7 +152,7 @@ ANRP 定义了可编译检索引擎的标准接口。Vela 通过 ANRP 暴露知�
 
 ## MCP Tool 定义
 
-Vela 通过 MCP Server 暴露三个工具：
+Vela 通过 MCP Server 暴露四个工具：
 
 ### vela-store
 
@@ -186,6 +186,14 @@ Vela 通过 MCP Server 暴露三个工具：
 | enable_enrich | boolean | 否 | 是否运行 Enrich Pass，默认 true |
 | conflict_strategy | string | 否 | merge/keep_both/flag，默认 merge |
 | full_recompile | boolean | 否 | 是否全量重编译，默认 false |
+
+### vela-compile-status
+
+查询编译任务状态。
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| job_id | string | 是 | 编译任务 ID |
 
 ## 公共类型
 

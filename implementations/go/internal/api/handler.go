@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/chicogong/vela/internal/client"
@@ -146,6 +147,12 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 		mode = "hybrid"
 	}
 
+	// Convert filters
+	filters := make([]client.Filter, len(req.Filters))
+	for i, f := range req.Filters {
+		filters[i] = client.Filter{Field: f.Field, Op: f.Op, Value: f.Value}
+	}
+
 	result, err := h.client.Find(r.Context(), &client.FindParams{
 		Query:          req.Query,
 		Collection:     req.Collection,
@@ -153,6 +160,7 @@ func (h *Handler) handleSearch(w http.ResponseWriter, r *http.Request) {
 		TopK:           req.TopK,
 		ExpandEntities: req.ExpandEntities,
 		RelationDepth:  req.RelationDepth,
+		Filters:        filters,
 	})
 	if err != nil {
 		log.Printf("search error: %v", err)
@@ -215,13 +223,15 @@ func (h *Handler) handleCompileStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Compile is synchronous in the current implementation, so any
-	// job_id returned by POST /v1/compile is already completed.
-	// When async compilation is added, this should query a job store.
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"job_id": jobID,
-		"status": "completed",
+	result, err := h.client.CompileStatus(r.Context(), &client.CompileStatusParams{
+		JobID: jobID,
 	})
+	if err != nil {
+		writeError(w, http.StatusNotFound, "JOB_NOT_FOUND", err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, result)
 }
 
 // ---- Entities ----
@@ -236,8 +246,8 @@ func (h *Handler) handleGetEntity(w http.ResponseWriter, r *http.Request) {
 
 	depth := 2
 	if d := r.URL.Query().Get("relation_depth"); d != "" {
-		if _, err := fmt.Sscanf(d, "%d", &depth); err != nil {
-			depth = 2 // default on parse error
+		if v, err := strconv.Atoi(d); err == nil {
+			depth = v
 		}
 		if depth > 5 {
 			depth = 5
@@ -305,7 +315,7 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		// Response already started; can't change status code.
-		_ = err
+		log.Printf("writeJSON encode error: %v", err)
 	}
 }
 
@@ -318,6 +328,6 @@ func writeError(w http.ResponseWriter, status int, code string, message string) 
 			"message": message,
 		},
 	}); err != nil {
-		_ = err
+		log.Printf("writeError encode error: %v", err)
 	}
 }

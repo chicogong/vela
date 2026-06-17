@@ -109,7 +109,7 @@ func (r *CrossEncoderReranker) Rerank(ctx context.Context, query string, docs []
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, fmt.Errorf("read rerank response: %w", err)
 	}
@@ -239,7 +239,7 @@ func (r *TEIReranker) Rerank(ctx context.Context, query string, docs []adapter.S
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, fmt.Errorf("read TEI rerank response: %w", err)
 	}

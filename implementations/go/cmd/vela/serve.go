@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/chicogong/vela/internal/api"
 	"github.com/chicogong/vela/internal/client"
@@ -51,7 +52,12 @@ func runServe(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to listen on HTTP port %d: %w", cfg.Server.HTTPPort, err)
 	}
 
-	httpServer := &http.Server{Handler: restHandler}
+	httpServer := &http.Server{
+		Handler:      restHandler,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
 
 	// Graceful shutdown.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -90,7 +96,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		switch cfg.MCP.Transport {
 		case "stdio":
 			go func() {
-				if err := mcpSrv.ServeStdio(); err != nil {
+				if err := mcpSrv.ServeStdio(ctx); err != nil {
 					log.Printf("MCP stdio server error: %v", err)
 				}
 			}()

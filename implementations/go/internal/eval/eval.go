@@ -101,12 +101,13 @@ func ComputeMetrics(results []QueryResult, ks []int) Metrics {
 
 	for _, k := range ks {
 		var recallSum, ndcgSum, precSum float64
-		hits := 0
+		evaluated := 0 // queries with non-empty relevance judgments
 
 		for _, r := range results {
 			if len(r.Relevant) == 0 {
 				continue
 			}
+			evaluated++
 
 			recall := recallAtK(r.Retrieved, r.Relevant, k)
 			ndcg := ndcgAtK(r.Retrieved, r.Relevant, k)
@@ -115,13 +116,10 @@ func ComputeMetrics(results []QueryResult, ks []int) Metrics {
 			recallSum += recall
 			ndcgSum += ndcg
 			precSum += prec
-
-			if recall > 0 {
-				hits++
-			}
 		}
 
-		n := float64(len(results))
+		// Denominator: queries with non-empty ground truth (standard IR practice).
+		n := float64(evaluated)
 		if n == 0 {
 			n = 1
 		}
@@ -272,9 +270,13 @@ func toSet(items []string) map[string]bool {
 	return s
 }
 
-// --- Built-in test datasets ---
+// --- Built-in synthetic test datasets ---
+// NOTE: These use hardcoded doc IDs that must be pre-stored manually.
+// For real evaluation with automatic corpus ingestion, use BEIR datasets
+// (see beir.go: LoadBEIRDataset / LoadEmbeddedBEIRDataset).
 
-// SciDocsDataset returns a small subset of BEIR-SCIDOCS for quick evaluation.
+// SciDocsDataset returns a synthetic dataset for quick smoke testing.
+// DEPRECATED: Use LoadEmbeddedBEIRDataset("beir-sample") for real evaluation.
 func SciDocsDataset() *Dataset {
 	return &Dataset{
 		Name: "scidocs-subset",
@@ -310,10 +312,3 @@ func EntityRelationDataset() *Dataset {
 	}
 }
 
-// sort helper
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}

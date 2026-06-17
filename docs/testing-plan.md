@@ -36,34 +36,34 @@
 // 编译后查询质量提升
 func TestCompilationQuality(t *testing.T) {
     // 1. 写入文档
-    ingestResp, _ := client.Ingest(ctx, &anrp.IngestRequest{
+    c.Store(ctx, &client.StoreParams{
         Collection: "test",
         Documents:  testDocs,
     })
-    
+
     // 2. 编译前检索
-    beforeResp, _ := client.Search(ctx, &anrp.SearchRequest{
-        Query: "公司报销流程",
-        Mode:  anrp.SEARCH_MODE_HYBRID,
-        TopK:  10,
-    })
-    
-    // 3. 触发编译
-    client.TriggerCompile(ctx, &anrp.TriggerCompileRequest{
+    beforeResp, _ := c.Find(ctx, &client.FindParams{
+        Query:      "公司报销流程",
         Collection: "test",
-        Options: &anrp.CompileOptions{
-            EnableEnrich: true,
-            ConflictStrategy: anrp.CONFLICT_STRATEGY_MERGE,
-        },
+        Mode:       "hybrid",
+        TopK:       10,
     })
-    
+
+    // 3. 触发编译
+    c.Compile(ctx, &client.CompileParams{
+        Collection:       "test",
+        EnableEnrich:     true,
+        ConflictStrategy: "merge",
+    })
+
     // 4. 编译后检索
-    afterResp, _ := client.Search(ctx, &anrp.SearchRequest{
-        Query: "公司报销流程",
-        Mode:  anrp.SEARCH_MODE_HYBRID,
-        TopK:  10,
+    afterResp, _ := c.Find(ctx, &client.FindParams{
+        Query:      "公司报销流程",
+        Collection: "test",
+        Mode:       "hybrid",
+        TopK:       10,
     })
-    
+
     // 编译后 NDCG 应高于编译前
     assert.Greater(t, ndcg(afterResp), ndcg(beforeResp))
 }
@@ -140,7 +140,7 @@ func TestGraphPersistence(t *testing.T) {
 | **KNNStrategy** | 余弦相似度、零向量 | Memory Adapter |
 | **RRF Fusion** | 双路融合、单路降级、k 值影响 | 直接验证公式 |
 | **Mode 切换** | HYBRID 走双路、BM25 只走 BM25 | Mock Strategy |
-| **Reranker** | NoopReranker 不变序 | Mock |
+| **Reranker** | NoopReranker 不变序，CrossEncoder/TEI/Jina 重排序 | Mock |
 
 ### 2.4 覆盖率目标
 
@@ -341,7 +341,7 @@ vela eval --dataset eval/compile-dataset.yaml --endpoint localhost:8080
 | 5 | 实体图 N-hop | 2 跳 < 10ms, 结果正确 |
 | 6 | 实体图持久化 | 写入→重启→恢复 |
 | 7 | REST API E2E | Ingest + Compile + Search 全链路 |
-| 8 | MCP Server E2E | vela-store + vela-compile + vela-find |
+| 8 | MCP Server E2E | vela-store + vela-compile + vela-find + vela-compile-status |
 | 9 | ES Adapter 集成 | 搜索结果与 Memory Adapter 一致 |
 | 10 | Mode 切换 | HYBRID/BM25/KNN 策略正确选择 |
 | 11 | Docker 启动 | `docker compose up` 一键可用 |
@@ -359,7 +359,7 @@ vela eval --dataset eval/compile-dataset.yaml --endpoint localhost:8080
 
 - 增量编译（Phase 1）
 - Infinity Adapter（Phase 1）
-- LLM Reranker（Phase 2）
+- LLM Reranker（Phase 2，当前已实现 CrossEncoder/TEI/Jina 3 种 Reranker）
 - Agent Gateway（Phase 3）
 - 1M 实体图谱（Phase 2）
 - 压力测试 / 24h 稳定性（Phase 1+）

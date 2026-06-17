@@ -128,7 +128,7 @@ vela serve
 - CLI 和 MCP Server 共用 Client 接口，杜绝逻辑分叉
 
 **检索能力层次**：
-- **L1 真实检索**：ES BM25 + kNN 向量检索 + RRF 融合 + bge-reranker-v2-m3 精排
+- **L1 真实检索**：ES BM25 + kNN 向量检索 + RRF 融合 + 3 种 Reranker（CrossEncoder / TEI / Jina）
 - **L2 实体图谱**：LLM 实体/关系提取 → 引擎级 N-hop 图遍历
 - **L3 编译评测**：`vela eval --compare` 量化编译前后质量提升
 
@@ -138,11 +138,11 @@ Vela 的能力通过三种方式暴露给 AI Agent：
 
 | 接入方式 | 适用场景 | 说明 |
 |---------|---------|------|
-| **MCP Server** | AI Agent 自主发现 | `vela-store` + `vela-find` + `vela-compile` 三个 tool |
+| **MCP Server** | AI Agent 自主发现 | `vela-store` + `vela-find` + `vela-compile` + `vela-compile-status` 四个 tool |
 | **Skill 定义** | Agent 平台集成 | 声明式 skill 描述，Agent 按需调用 |
 | **gRPC / REST** | 应用集成 | 传统 API，支持任何语言 |
 
-**MCP 三工具模式**：
+**MCP 四工具模式**：
 
 ```json
 // vela-store: 写入文档
@@ -153,6 +153,9 @@ Vela 的能力通过三种方式暴露给 AI Agent：
 
 // vela-compile: 触发知识编译
 { "name": "vela-compile", "description": "Compile documents into structured knowledge with entity extraction" }
+
+// vela-compile-status: 查询编译状态
+{ "name": "vela-compile-status", "description": "Check the status of a compilation job" }
 ```
 
 **Skill 定义**：
@@ -270,9 +273,9 @@ Vela 通过 **ANRP** (AI-Native Retrieval Protocol) 定义标准接口。4 个�
 | **定位** | 可编译检索引擎 | AI原生数据库 | GraphRAG | 知识增强生成 | 搜索引擎 | 全栈RAG |
 | **知识编译** | 3-Pass Pipeline | ❌ | ❌ | ⚠️ (逻辑推理) | ❌ | ❌ |
 | **实体图** | 引擎级 N-hop | ❌ | ✅ (Python) | ✅ (Python) | ❌ | ⚠️ (keyword) |
-| **CLI** | ✅ Hybrid（local+remote） | ❌ (无用户CLI) | ❌ (第三方remote-only) | ❌ (无CLI) | ✅ (运维类) | ❌ (Web-only) |
-| **MCP/Skill** | 一等公民 | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **检索** | 委托 Adapter | ✅ 自建 | ❌ 委托 | ❌ 委托 | ✅ 自建 | ❌ 委托 |
+| **CLI** | ✅ Hybrid（8 子命令，local+remote） | ❌ (无用户CLI) | ❌ (第三方remote-only) | ❌ (无CLI) | ✅ (运维类) | ❌ (Web-only) |
+| **MCP/Skill** | 一等公民（4 tools） | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **检索** | 委托 Adapter + 3 种 Reranker | ✅ 自建 | ❌ 委托 | ❌ 委托 | ✅ 自建 | ❌ 委托 |
 | **语言** | Go | C++20 | Python | Python | Java | Go+Python |
 | **延迟(N-hop)** | <10ms | N/A | 100ms+ | 100ms+ | N/A | N/A |
 | **Stars** | 新项目 | 4.5K | 29K | 8K | 行业标准 | 82K |
@@ -295,7 +298,7 @@ Vela 通过 **ANRP** (AI-Native Retrieval Protocol) 定义标准接口。4 个�
 | M0.4 检索适配 | Memory Adapter + ES 8.14+ Adapter |
 | M0.5 服务化 | REST + MCP Server + gRPC + Docker 一键启动 |
 
-**Phase 0 不做**：增量编译（Phase 1）、Infinity Adapter（Phase 1）、LLM Reranker（Phase 2）、Agent Gateway（Phase 3）
+**Phase 0 不做**：增量编译（Phase 1）、Infinity Adapter（Phase 1）、Agent Gateway（Phase 3）
 
 ### Phase 1 — 增量编译 + 多后端（6 周）
 
@@ -312,7 +315,7 @@ Vela 通过 **ANRP** (AI-Native Retrieval Protocol) 定义标准接口。4 个�
 |--------|------|
 | M2.1 冲突处理 | merge/keep_both/flag 三类策略生产级 |
 | M2.2 概念阈值 | ≥N 个来源才创建独立概念页 |
-| M2.3 LLM Reranker | 大模型重排序（编译产物上的精排） |
+| M2.3 Reranker 增强 | LLM 打分重排（编译产物上的精排） |
 | M2.4 图谱增强 | 图谱辅助编译决策（高置信度关系优先编译） |
 
 ### Phase 3 — Agent 生态（持续）
@@ -373,17 +376,24 @@ vela/
 │       │   │   ├── graph.go          # 内存有向图 + N-hop BFS
 │       │   │   └── sqlite.go         # SQLite 持久化
 │       │   ├── search/               # L1 检索适配
-│       │   │   ├── engine.go         # RRF 融合 + Reranker
-│       │   │   └── strategy.go       # BM25 + kNN Strategy
+│       │   │   ├── engine.go         # RRF 融合 + Reranker + Strategy
+│       │   │   └── reranker.go       # CrossEncoder / TEI / Jina Reranker
 │       │   ├── adapter/              # L1 存储适配器
 │       │   │   ├── adapter.go
 │       │   │   ├── memory/
 │       │   │   └── elasticsearch/
+│       │   ├── embedding/            # 向量化服务
+│       │   │   └── embedding.go      # HashEmbedder + OpenAI Embedder
+│       │   ├── llm/                  # LLM 服务
+│       │   │   └── llm.go            # OpenAI Chat + CompileLLMClient
+│       │   ├── eval/                 # 评测框架
+│       │   │   ├── eval.go           # NDCG/Recall/MRR 计算引擎
+│       │   │   └── beir.go           # BEIR 数据集加载器
+│       │   ├── e2e/                  # 端到端集成测试
 │       │   └── config/
 │       ├── mcp/                       # MCP Server 实现
 │       │   ├── server.go             # MCP stdio/SSE/HTTP transport
-│       │   └── tools.go             # vela-store, vela-find, vela-compile
-│       ├── pkg/api/                  # 生成的 Protobuf Go 代码 (buf generate)
+│       │   └── tools.go             # vela-store, vela-find, vela-compile, vela-compile-status
 │       └── go.mod
 │
 ├── docs/

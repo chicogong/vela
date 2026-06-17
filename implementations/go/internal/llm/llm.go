@@ -112,9 +112,13 @@ func (c *OpenAIClient) ChatWithSystem(ctx context.Context, system, prompt string
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return "", fmt.Errorf("read response: %w", err)
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("LLM API returned HTTP %d: %s", resp.StatusCode, string(data))
 	}
 
 	var chatResp chatResponse
@@ -267,12 +271,17 @@ func extractJSON(s string) string {
 		}
 	}
 
-	// Try to find raw JSON object
+	// Try to find raw JSON object using json.Decoder for robust parsing.
 	start := strings.Index(s, "{")
 	if start == -1 {
 		return ""
 	}
-	// Find matching closing brace
+	decoder := json.NewDecoder(strings.NewReader(s[start:]))
+	var raw json.RawMessage
+	if err := decoder.Decode(&raw); err == nil {
+		return string(raw)
+	}
+	// Fallback: depth-based brace matching (less robust but handles truncated JSON)
 	depth := 0
 	for i := start; i < len(s); i++ {
 		if s[i] == '{' {
@@ -285,13 +294,6 @@ func extractJSON(s string) string {
 		}
 	}
 	return s[start:]
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 // Ensure CompileLLMClient implements compile.LLMClient.

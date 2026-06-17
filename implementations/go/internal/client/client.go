@@ -15,6 +15,9 @@ type Client interface {
 	// Compile triggers knowledge compilation on a collection.
 	Compile(ctx context.Context, params *CompileParams) (*CompileResult, error)
 
+	// CompileStatus queries the status of a compile job.
+	CompileStatus(ctx context.Context, params *CompileStatusParams) (*CompileStatusResult, error)
+
 	// GetEntity retrieves an entity by ID with optional relation expansion.
 	GetEntity(ctx context.Context, params *GetEntityParams) (*GetEntityResult, error)
 
@@ -49,12 +52,19 @@ type StoreResult struct {
 // ---- Find ----
 
 type FindParams struct {
-	Query          string `json:"query"`
-	Collection     string `json:"collection"`
-	Mode           string `json:"mode,omitempty"` // "hybrid", "bm25", "knn"
-	TopK           int    `json:"top_k,omitempty"`
-	ExpandEntities bool   `json:"expand_entities,omitempty"`
-	RelationDepth  int    `json:"relation_depth,omitempty"`
+	Query          string   `json:"query"`
+	Collection     string   `json:"collection"`
+	Mode           string   `json:"mode,omitempty"` // "hybrid", "bm25", "knn"
+	TopK           int      `json:"top_k,omitempty"`
+	ExpandEntities bool     `json:"expand_entities,omitempty"`
+	RelationDepth  int      `json:"relation_depth,omitempty"`
+	Filters        []Filter `json:"filters,omitempty"`
+}
+
+type Filter struct {
+	Field string `json:"field"`
+	Op    string `json:"op"`    // "eq", "neq", "gt", "gte", "lt", "lte", "in", "contains"
+	Value string `json:"value"`
 }
 
 type FindResult struct {
@@ -77,6 +87,8 @@ type CompileParams struct {
 	Collection       string `json:"collection"`
 	EnableEnrich     bool   `json:"enable_enrich"`
 	ConflictStrategy string `json:"conflict_strategy,omitempty"` // "merge", "keep_both", "flag"
+	ChunkSize        int    `json:"chunk_size,omitempty"`        // 0 = use default (512)
+	ChunkOverlap     int    `json:"chunk_overlap,omitempty"`     // 0 = use default (64)
 }
 
 type CompileResult struct {
@@ -85,6 +97,25 @@ type CompileResult struct {
 	Entities  int    `json:"entities"`
 	Relations int    `json:"relations"`
 	Enriched  bool   `json:"enriched"`
+}
+
+// ---- CompileStatus ----
+
+type CompileStatusParams struct {
+	JobID string `json:"job_id"`
+}
+
+type CompileStatusResult struct {
+	JobID      string `json:"job_id"`
+	Collection string `json:"collection"`
+	Status     string `json:"status"` // "pending", "running", "completed", "failed"
+	Progress   string `json:"progress,omitempty"` // current step: "reading", "compiling", "completed"
+	Processed  int    `json:"processed"`
+	Total      int    `json:"total"` // total documents to process
+	Entities   int    `json:"entities"`
+	Relations  int    `json:"relations"`
+	Enriched   bool   `json:"enriched"`
+	Error      string `json:"error,omitempty"`
 }
 
 // ---- GetEntity ----

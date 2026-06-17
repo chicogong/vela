@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"log"
 	"sync"
 
 	"github.com/chicogong/vela/internal/adapter"
@@ -152,7 +153,11 @@ func (e *Engine) Search(ctx context.Context, a adapter.Adapter, req *adapter.Sea
 		go func(strategy Strategy) {
 			defer wg.Done()
 			results, err := strategy.Execute(ctx, a, req)
-			if err != nil || len(results) == 0 {
+			if err != nil {
+				log.Printf("strategy %s failed: %v", strategy.Name(), err)
+				return
+			}
+			if len(results) == 0 {
 				return
 			}
 			mu.Lock()
@@ -180,7 +185,9 @@ func (e *Engine) Search(ctx context.Context, a adapter.Adapter, req *adapter.Sea
 	// 4. Apply reranker if configured.
 	if e.reranker != nil && len(fused) > 0 {
 		reranked, err := e.reranker.Rerank(ctx, req.Query, fused)
-		if err == nil {
+		if err != nil {
+			log.Printf("reranker %s failed: %v, using unranked results", e.reranker.Name(), err)
+		} else {
 			fused = reranked
 		}
 	}

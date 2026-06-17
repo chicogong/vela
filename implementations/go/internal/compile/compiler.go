@@ -79,6 +79,10 @@ type Options struct {
 	EntityConfidenceThreshold float64
 	// Conflict resolution strategy: "merge", "keep_both", "flag".
 	ConflictStrategy string
+	// Chunk size in characters for splitting long documents (0 = no chunking, default: 512).
+	ChunkSize int
+	// Overlap in characters between consecutive chunks (default: 64).
+	ChunkOverlap int
 }
 
 // DefaultOptions returns sensible defaults.
@@ -87,6 +91,8 @@ func DefaultOptions() Options {
 		EnableEnrich:              true,
 		EntityConfidenceThreshold: 0.7,
 		ConflictStrategy:          "merge",
+		ChunkSize:                 512,
+		ChunkOverlap:              64,
 	}
 }
 
@@ -98,17 +104,26 @@ type LLMClient interface {
 	ResolveConflict(ctx context.Context, entities []Entity) (string, error)
 }
 
+// ProgressFunc is called during compilation to report progress.
+// step is the current pass name (e.g. "ingesting", "enriching", "indexing"),
+// and processed is the number of items processed so far.
+type ProgressFunc func(step string, processed int)
+
 // Compiler runs the 3-Pass compilation pipeline.
 type Compiler struct {
 	passes       []Pass
 	indexer      Indexer
 	graphUpdater GraphUpdater
+	onProgress   ProgressFunc
 }
 
 // NewCompilerWithDeps creates a compiler with injected dependencies for IndexPass.
 func NewCompilerWithDeps(llm LLMClient, opts Options, indexer Indexer, graphUpdater GraphUpdater) *Compiler {
 	passes := []Pass{
-		&IngestPass{},
+		&IngestPass{
+			ChunkSize:    opts.ChunkSize,
+			ChunkOverlap: opts.ChunkOverlap,
+		},
 	}
 	if opts.EnableEnrich {
 		passes = append(passes, &EnrichPass{llm: llm, opts: opts})
@@ -124,13 +139,38 @@ func NewCompilerWithDeps(llm LLMClient, opts Options, indexer Indexer, graphUpda
 	}
 }
 
+// SetProgressFunc sets the progress callback.
+func (c *Compiler) SetProgressFunc(fn ProgressFunc) {
+	c.onProgress = fn
+}
+
 // Run executes all passes sequentially.
 func (c *Compiler) Run(ctx context.Context, input *PassInput) (*PassOutput, error) {
 	var output *PassOutput
 	var err error
 
+	// Map pass names to progress step labels
+	stepNames := map[string]string{
+		"ingest": "ingesting",
+		"enrich": "enriching",
+		"index":  "indexing",
+	}
+
 	current := input
 	for _, pass := range c.passes {
+		// Report progress before each pass
+		if c.onProgress != nil {
+			step := stepNames[pass.Name()]
+			if step == "" {
+				step = pass.Name()
+			}
+			processed := 0
+			if current.Documents != nil {
+				processed = len(current.Documents)
+			}
+			c.onProgress(step, processed)
+		}
+
 		output, err = pass.Execute(ctx, current)
 		if err != nil {
 			return nil, err

@@ -107,6 +107,12 @@ type CompileConfig struct {
 
 	// Max relation depth for entity graph traversal.
 	MaxRelationDepth int `yaml:"max_relation_depth" mapstructure:"max_relation_depth"`
+
+	// Chunk size in characters for splitting long documents (0 = no chunking, default: 512).
+	ChunkSize int `yaml:"chunk_size" mapstructure:"chunk_size"`
+
+	// Overlap in characters between consecutive chunks (default: 64).
+	ChunkOverlap int `yaml:"chunk_overlap" mapstructure:"chunk_overlap"`
 }
 
 // MCPConfig configures the MCP server.
@@ -168,6 +174,8 @@ func DefaultConfig() *Config {
 			ConceptSourceThreshold:    2,
 			ConflictStrategy:          "merge",
 			MaxRelationDepth:          3,
+			ChunkSize:                 512,
+			ChunkOverlap:              64,
 		},
 		Embedding: EmbeddingConfig{
 			Enabled:   false,

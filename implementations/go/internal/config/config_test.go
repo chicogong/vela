@@ -42,6 +42,12 @@ func TestDefaultConfigValues(t *testing.T) {
 	if cfg.Compile.EntityConfidenceThreshold != 0.7 {
 		t.Errorf("expected Compile.EntityConfidenceThreshold=0.7, got %f", cfg.Compile.EntityConfidenceThreshold)
 	}
+	if cfg.Compile.ChunkSize != 512 {
+		t.Errorf("expected Compile.ChunkSize=512, got %d", cfg.Compile.ChunkSize)
+	}
+	if cfg.Compile.ChunkOverlap != 64 {
+		t.Errorf("expected Compile.ChunkOverlap=64, got %d", cfg.Compile.ChunkOverlap)
+	}
 
 	// Embedding
 	if cfg.Embedding.Enabled != false {

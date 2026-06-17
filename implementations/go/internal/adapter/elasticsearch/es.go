@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -310,7 +311,10 @@ func (a *Adapter) Ingest(ctx context.Context, req *adapter.IngestRequest) (*adap
 				"_id":    doc.ID,
 			},
 		}
-		actionLine, _ := json.Marshal(action)
+		actionLine, err := json.Marshal(action)
+		if err != nil {
+			return nil, fmt.Errorf("marshal index action: %w", err)
+		}
 		buf.Write(actionLine)
 		buf.WriteByte('\n')
 
@@ -322,7 +326,10 @@ func (a *Adapter) Ingest(ctx context.Context, req *adapter.IngestRequest) (*adap
 		if len(doc.Embedding) > 0 {
 			docBody["embedding"] = doc.Embedding
 		}
-		docLine, _ := json.Marshal(docBody)
+		docLine, err := json.Marshal(docBody)
+		if err != nil {
+			return nil, fmt.Errorf("marshal document %s: %w", doc.ID, err)
+		}
 		buf.Write(docLine)
 		buf.WriteByte('\n')
 
@@ -409,9 +416,6 @@ func (a *Adapter) Delete(ctx context.Context, req *adapter.DeleteRequest) (*adap
 					deleted++
 				}
 			}
-		}
-		if deleted == 0 {
-			deleted = len(req.IDs) // fallback if parsing fails
 		}
 
 		return &adapter.DeleteResponse{Deleted: deleted}, nil
@@ -517,7 +521,7 @@ func (a *Adapter) ListDocuments(ctx context.Context, collection string, limit in
 	if lastScrollID != "" {
 		if _, _, err := a.doRequest(ctx, "DELETE", "/_search/scroll", map[string]interface{}{"scroll_id": lastScrollID}); err != nil {
 			// Best-effort cleanup; log but don't fail the listing
-			_ = err
+			log.Printf("scroll cleanup warning: %v", err)
 		}
 	}
 
