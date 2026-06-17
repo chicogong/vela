@@ -100,8 +100,15 @@ func runServe(cmd *cobra.Command, args []string) error {
 					log.Printf("MCP stdio server error: %v", err)
 				}
 			}()
+		case "sse":
+			mcpAddr := fmt.Sprintf(":%d", cfg.MCP.Port)
+			go func() {
+				if err := mcpSrv.ServeSSE(ctx, mcpAddr); err != nil {
+					log.Printf("MCP SSE server error: %v", err)
+				}
+			}()
 		default:
-			log.Printf("MCP transport %s not yet implemented, use 'stdio'", cfg.MCP.Transport)
+			log.Printf("MCP transport %q not supported, use 'stdio' or 'sse'", cfg.MCP.Transport)
 		}
 	}
 
