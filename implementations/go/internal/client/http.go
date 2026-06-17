@@ -132,6 +132,28 @@ func (c *HTTPClient) CompileStatus(ctx context.Context, p *CompileStatusParams) 
 	return &result, nil
 }
 
+func (c *HTTPClient) ListCompileJobs(ctx context.Context, p *ListCompileJobsParams) ([]CompileStatusResult, error) {
+	path := "/v1/compile"
+	if p.Collection != "" {
+		path += "?collection=" + p.Collection
+	}
+	resp, err := c.doRequest(ctx, "GET", path, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var results []CompileStatusResult
+	if err := json.NewDecoder(resp.Body).Decode(&results); err != nil {
+		return nil, fmt.Errorf("failed to decode compile jobs response: %w", err)
+	}
+	return results, nil
+}
+
 func (c *HTTPClient) Find(ctx context.Context, p *FindParams) (*FindResult, error) {
 	// Build request body with filters included
 	type findRequest struct {
@@ -165,6 +187,44 @@ func (c *HTTPClient) Find(ctx context.Context, p *FindParams) (*FindResult, erro
 	var result FindResult
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, fmt.Errorf("failed to decode find response: %w", err)
+	}
+	return &result, nil
+}
+
+func (c *HTTPClient) Delete(ctx context.Context, p *DeleteParams) (*DeleteResult, error) {
+	body, _ := json.Marshal(p)
+	resp, err := c.doRequest(ctx, "DELETE", "/v1/ingest", body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result DeleteResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode delete response: %w", err)
+	}
+	return &result, nil
+}
+
+func (c *HTTPClient) Suggest(ctx context.Context, p *SuggestParams) (*SuggestResult, error) {
+	body, _ := json.Marshal(p)
+	resp, err := c.doRequest(ctx, "POST", "/v1/suggest", body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.parseError(resp)
+	}
+
+	var result SuggestResult
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode suggest response: %w", err)
 	}
 	return &result, nil
 }

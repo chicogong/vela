@@ -18,11 +18,21 @@ type Client interface {
 	// CompileStatus queries the status of a compile job.
 	CompileStatus(ctx context.Context, params *CompileStatusParams) (*CompileStatusResult, error)
 
+	// ListCompileJobs lists compile jobs, optionally filtered by collection.
+	// Returns the most recent jobs first.
+	ListCompileJobs(ctx context.Context, params *ListCompileJobsParams) ([]CompileStatusResult, error)
+
 	// GetEntity retrieves an entity by ID with optional relation expansion.
 	GetEntity(ctx context.Context, params *GetEntityParams) (*GetEntityResult, error)
 
 	// QueryEntities queries entities with filters.
 	QueryEntities(ctx context.Context, params *QueryEntitiesParams) (*QueryEntitiesResult, error)
+
+	// Delete removes documents from a collection.
+	Delete(ctx context.Context, params *DeleteParams) (*DeleteResult, error)
+
+	// Suggest returns autocomplete suggestions for a prefix query.
+	Suggest(ctx context.Context, params *SuggestParams) (*SuggestResult, error)
 
 	// Close releases resources held by the client.
 	Close() error
@@ -118,6 +128,12 @@ type CompileStatusResult struct {
 	Error      string `json:"error,omitempty"`
 }
 
+// ---- ListCompileJobs ----
+
+type ListCompileJobsParams struct {
+	Collection string `json:"collection,omitempty"`
+}
+
 // ---- GetEntity ----
 
 type GetEntityParams struct {
@@ -163,4 +179,34 @@ type QueryEntitiesParams struct {
 type QueryEntitiesResult struct {
 	Entities []EntityInfo `json:"entities"`
 	Total    int64        `json:"total"`
+}
+
+// ---- Delete ----
+
+type DeleteParams struct {
+	Collection string   `json:"collection"`
+	IDs        []string `json:"ids,omitempty"`
+	Filters    []Filter `json:"filters,omitempty"`
+}
+
+type DeleteResult struct {
+	Deleted int `json:"deleted"`
+}
+
+// ---- Suggest ----
+
+type SuggestParams struct {
+	Prefix     string `json:"prefix"`
+	Collection string `json:"collection"`
+	Limit      int    `json:"limit,omitempty"`
+}
+
+type SuggestResult struct {
+	Suggestions []Suggestion `json:"suggestions"`
+}
+
+type Suggestion struct {
+	Text  string  `json:"text"`
+	Score float64 `json:"score"`
+	Type  string  `json:"type"` // "keyword", "phrase", "entity"
 }

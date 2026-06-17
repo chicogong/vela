@@ -36,7 +36,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) registerRoutes() {
 	h.mux.HandleFunc("GET /v1/health", h.handleHealth)
 	h.mux.HandleFunc("POST /v1/ingest", h.handleIngest)
+	h.mux.HandleFunc("DELETE /v1/ingest", h.handleDelete)
 	h.mux.HandleFunc("POST /v1/search", h.handleSearch)
+	h.mux.HandleFunc("POST /v1/suggest", h.handleSuggest)
 	h.mux.HandleFunc("POST /v1/compile", h.handleCompile)
 	h.mux.HandleFunc("GET /v1/compile/", h.handleCompileStatus)
 	h.mux.HandleFunc("GET /v1/entities/", h.handleGetEntity)
@@ -330,4 +332,86 @@ func writeError(w http.ResponseWriter, status int, code string, message string) 
 	}); err != nil {
 		log.Printf("writeError encode error: %v", err)
 	}
+}
+
+// ---- Delete ----
+
+type deleteRequest struct {
+	Collection string       `json:"collection"`
+	IDs        []string     `json:"ids,omitempty"`
+	Filters    []jsonFilter `json:"filters,omitempty"`
+}
+
+func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
+	var req deleteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	if req.Collection == "" {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "collection is required")
+		return
+	}
+	if len(req.IDs) == 0 && len(req.Filters) == 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "ids or filters are required")
+		return
+	}
+
+	filters := make([]client.Filter, len(req.Filters))
+	for i, f := range req.Filters {
+		filters[i] = client.Filter{Field: f.Field, Op: f.Op, Value: f.Value}
+	}
+
+	result, err := h.client.Delete(r.Context(), &client.DeleteParams{
+		Collection: req.Collection,
+		IDs:        req.IDs,
+		Filters:    filters,
+	})
+	if err != nil {
+		log.Printf("delete error: %v", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, result)
+}
+
+// ---- Suggest ----
+
+type suggestRequest struct {
+	Prefix     string `json:"prefix"`
+	Collection string `json:"collection"`
+	Limit      int    `json:"limit,omitempty"`
+}
+
+func (h *Handler) handleSuggest(w http.ResponseWriter, r *http.Request) {
+	var req suggestRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", err.Error())
+		return
+	}
+
+	if req.Prefix == "" {
+		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "prefix is required")
+		return
+	}
+
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 10
+	}
+
+	result, err := h.client.Suggest(r.Context(), &client.SuggestParams{
+		Prefix:     req.Prefix,
+		Collection: req.Collection,
+		Limit:      limit,
+	})
+	if err != nil {
+		log.Printf("suggest error: %v", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, result)
 }

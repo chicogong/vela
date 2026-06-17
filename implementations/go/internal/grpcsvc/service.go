@@ -7,6 +7,8 @@ import (
 	pb "github.com/chicogong/vela/api/v1"
 	"github.com/chicogong/vela/internal/client"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // RegisterServices registers all ANRP v1 gRPC services on the given server.
@@ -53,8 +55,31 @@ func (s *ingestService) Ingest(ctx context.Context, req *pb.IngestRequest) (*pb.
 }
 
 func (s *ingestService) Delete(ctx context.Context, req *pb.DeleteRequest) (*pb.DeleteResponse, error) {
-	// Delete is not yet in the Client interface; return unimplemented.
-	return nil, errUnimplemented
+	if req.Collection == "" {
+		return nil, status.Error(codes.InvalidArgument, "collection is required")
+	}
+
+	filters := make([]client.Filter, len(req.Filters))
+	for i, f := range req.Filters {
+		filters[i] = client.Filter{
+			Field: f.Field,
+			Op:    filterOpToString(f.Op),
+			Value: f.Value,
+		}
+	}
+
+	result, err := s.client.Delete(ctx, &client.DeleteParams{
+		Collection: req.Collection,
+		IDs:        req.Ids,
+		Filters:    filters,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.DeleteResponse{
+		Deleted: int32(result.Deleted),
+	}, nil
 }
 
 // --- SearchService ---
@@ -124,7 +149,36 @@ func (s *searchService) Search(ctx context.Context, req *pb.SearchRequest) (*pb.
 }
 
 func (s *searchService) Suggest(ctx context.Context, req *pb.SuggestRequest) (*pb.SuggestResponse, error) {
-	return nil, errUnimplemented
+	if req.Prefix == "" {
+		return nil, status.Error(codes.InvalidArgument, "prefix is required")
+	}
+
+	limit := int(req.Limit)
+	if limit <= 0 {
+		limit = 10
+	}
+
+	result, err := s.client.Suggest(ctx, &client.SuggestParams{
+		Prefix:     req.Prefix,
+		Collection: req.Collection,
+		Limit:      limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	suggestions := make([]*pb.Suggestion, len(result.Suggestions))
+	for i, s := range result.Suggestions {
+		suggestions[i] = &pb.Suggestion{
+			Text:  s.Text,
+			Score: s.Score,
+			Type:  s.Type,
+		}
+	}
+
+	return &pb.SuggestResponse{
+		Suggestions: suggestions,
+	}, nil
 }
 
 // --- CompileService ---
@@ -135,9 +189,64 @@ type compileService struct {
 }
 
 func (s *compileService) GetStatus(ctx context.Context, req *pb.CompileStatusRequest) (*pb.CompileStatus, error) {
-	// GetStatus by collection is not directly supported — it's by job ID.
-	// Return unimplemented for now; clients should use the REST /v1/compile/{id} endpoint.
-	return nil, errUnimplemented
+	if req.Collection == "" {
+		return nil, status.Error(codes.InvalidArgument, "collection is required")
+	}
+
+	// List compile jobs for the collection and return the latest one.
+	jobs, err := s.client.ListCompileJobs(ctx, &client.ListCompileJobsParams{
+		Collection: req.Collection,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if len(jobs) == 0 {
+		return nil, status.Errorf(codes.NotFound, "no compile jobs found for collection %q", req.Collection)
+	}
+
+	// Return the most recent job (last in the list from MemoryJobStore.List).
+	job := jobs[len(jobs)-1]
+
+	// Map internal status to proto CompilePhase.
+	var phase pb.CompilePhase
+	switch job.Status {
+	case "pending":
+		phase = pb.CompilePhase_COMPILE_PHASE_UNSPECIFIED
+	case "running":
+		// Map progress string to phase for more detail.
+		switch job.Progress {
+		case "reading":
+			phase = pb.CompilePhase_COMPILE_PHASE_INGEST
+		case "compiling":
+			phase = pb.CompilePhase_COMPILE_PHASE_ENRICH
+		case "indexing":
+			phase = pb.CompilePhase_COMPILE_PHASE_INDEX
+		default:
+			phase = pb.CompilePhase_COMPILE_PHASE_UNSPECIFIED
+		}
+	case "completed":
+		phase = pb.CompilePhase_COMPILE_PHASE_INDEX
+	default: // failed
+		phase = pb.CompilePhase_COMPILE_PHASE_UNSPECIFIED
+	}
+
+	// Compute progress percentage.
+	var progress int32
+	if job.Total > 0 {
+		progress = int32(float64(job.Processed) / float64(job.Total) * 100)
+	}
+	if job.Status == "completed" {
+		progress = 100
+	}
+
+	return &pb.CompileStatus{
+		Phase:           phase,
+		Progress:        progress,
+		DocsProcessed:   int64(job.Processed),
+		DocsTotal:       int64(job.Total),
+		EntitiesEnriched: int64(job.Entities),
+	}, nil
 }
 
 func (s *compileService) TriggerCompile(ctx context.Context, req *pb.TriggerCompileRequest) (*pb.TriggerCompileResponse, error) {

@@ -374,6 +374,26 @@ func (c *LocalClient) CompileStatus(_ context.Context, p *CompileStatusParams) (
 	}, nil
 }
 
+func (c *LocalClient) ListCompileJobs(_ context.Context, p *ListCompileJobsParams) ([]CompileStatusResult, error) {
+	jobs := c.jobStore.List(p.Collection)
+	results := make([]CompileStatusResult, len(jobs))
+	for i, job := range jobs {
+		results[i] = CompileStatusResult{
+			JobID:      job.ID,
+			Collection: job.Collection,
+			Status:     string(job.Status),
+			Progress:   job.Progress,
+			Processed:  job.Processed,
+			Total:      job.Total,
+			Entities:   job.Entities,
+			Relations:  job.Relations,
+			Enriched:   job.Enriched,
+			Error:      job.Error,
+		}
+	}
+	return results, nil
+}
+
 func (c *LocalClient) GetEntity(ctx context.Context, p *GetEntityParams) (*GetEntityResult, error) {
 	e, ok := c.graph.GetEntity(p.ID)
 	if !ok {
@@ -448,6 +468,61 @@ func (c *LocalClient) QueryEntities(ctx context.Context, p *QueryEntitiesParams)
 	}
 
 	return result, nil
+}
+
+func (c *LocalClient) Delete(ctx context.Context, p *DeleteParams) (*DeleteResult, error) {
+	resp, err := c.adapter.Delete(ctx, &adapter.DeleteRequest{
+		Collection: p.Collection,
+		IDs:        p.IDs,
+		Filters:    convertFilters(p.Filters),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &DeleteResult{Deleted: resp.Deleted}, nil
+}
+
+func (c *LocalClient) Suggest(ctx context.Context, p *SuggestParams) (*SuggestResult, error) {
+	limit := p.Limit
+	if limit <= 0 {
+		limit = 10
+	}
+
+	// Use BM25 search as the suggestion backend — search by prefix,
+	// return top matching document terms as suggestions.
+	resp, err := c.engine.Search(ctx, c.adapter, &adapter.SearchRequest{
+		Query:      p.Prefix,
+		Collection: p.Collection,
+		Mode:       "bm25",
+		TopK:       limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Extract unique high-scoring terms from results.
+	seen := make(map[string]bool)
+	var suggestions []Suggestion
+	for _, doc := range resp.Results {
+		// Use the document content as a phrase suggestion.
+		text := doc.Content
+		if len(text) > 200 {
+			text = text[:200]
+		}
+		if !seen[text] {
+			seen[text] = true
+			suggestions = append(suggestions, Suggestion{
+				Text:  text,
+				Score: doc.Score,
+				Type:  "phrase",
+			})
+		}
+		if len(suggestions) >= limit {
+			break
+		}
+	}
+
+	return &SuggestResult{Suggestions: suggestions}, nil
 }
 
 // convertFilters converts client.Filter to adapter.Filter.
