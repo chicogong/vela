@@ -31,3 +31,6 @@ mcp/tmp/
 
 # WorkBuddy
 .workbuddy/
+
+# Go test artifacts
+implementations/go/coverage.out
