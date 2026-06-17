@@ -72,10 +72,10 @@ func TestIngestPassPassthrough(t *testing.T) {
 	}
 }
 
-// --- Chunking tests ---
+// --- Chunking tests (using FixedSizeChunker via IngestPass) ---
 
 func TestChunkNoChunkingWhenSizeFits(t *testing.T) {
-	pass := &IngestPass{ChunkSize: 100, ChunkOverlap: 10}
+	pass := &IngestPass{Chunker: &FixedSizeChunker{Size: 100, Overlap: 10}}
 
 	output, err := pass.Execute(context.Background(), &PassInput{
 		Documents: []Document{
@@ -95,7 +95,7 @@ func TestChunkNoChunkingWhenSizeFits(t *testing.T) {
 }
 
 func TestChunkSplitsLongDocument(t *testing.T) {
-	pass := &IngestPass{ChunkSize: 10, ChunkOverlap: 2}
+	pass := &IngestPass{Chunker: &FixedSizeChunker{Size: 10, Overlap: 2}}
 
 	longContent := "abcdefghijklmnop" // 16 chars
 	output, err := pass.Execute(context.Background(), &PassInput{
@@ -140,8 +140,8 @@ func TestChunkSplitsLongDocument(t *testing.T) {
 	if output.Documents[0].Metadata["_chunk_index"] != "1" {
 		t.Errorf("expected _chunk_index=1, got %q", output.Documents[0].Metadata["_chunk_index"])
 	}
-	if output.Documents[0].Metadata["_chunk_size"] != "10" {
-		t.Errorf("expected _chunk_size=10, got %q", output.Documents[0].Metadata["_chunk_size"])
+	if output.Documents[0].Metadata["_chunk_strategy"] != "fixed" {
+		t.Errorf("expected _chunk_strategy=fixed, got %q", output.Documents[0].Metadata["_chunk_strategy"])
 	}
 	if output.Documents[0].Metadata["_chunk_offset"] != "0" {
 		t.Errorf("expected _chunk_offset=0, got %q", output.Documents[0].Metadata["_chunk_offset"])
@@ -149,7 +149,7 @@ func TestChunkSplitsLongDocument(t *testing.T) {
 }
 
 func TestChunkMultipleDocuments(t *testing.T) {
-	pass := &IngestPass{ChunkSize: 5, ChunkOverlap: 1}
+	pass := &IngestPass{Chunker: &FixedSizeChunker{Size: 5, Overlap: 1}}
 
 	output, err := pass.Execute(context.Background(), &PassInput{
 		Documents: []Document{
@@ -187,7 +187,7 @@ func TestChunkMultipleDocuments(t *testing.T) {
 }
 
 func TestChunkZeroSizeNoChunking(t *testing.T) {
-	pass := &IngestPass{ChunkSize: 0}
+	pass := &IngestPass{} // No Chunker = no chunking
 
 	output, err := pass.Execute(context.Background(), &PassInput{
 		Documents: []Document{
@@ -208,7 +208,7 @@ func TestChunkZeroSizeNoChunking(t *testing.T) {
 
 func TestChunkOverlapGreaterThanSize(t *testing.T) {
 	// overlap >= chunkSize should degrade to step=1
-	pass := &IngestPass{ChunkSize: 5, ChunkOverlap: 10}
+	pass := &IngestPass{Chunker: &FixedSizeChunker{Size: 5, Overlap: 10}}
 
 	output, err := pass.Execute(context.Background(), &PassInput{
 		Documents: []Document{
@@ -235,7 +235,7 @@ func TestChunkIDFormat(t *testing.T) {
 	// chunk 2: [5:10] = "fghij"
 	// chunk 3: [10:15] = "klmno"
 	// chunk 4: [15:16] = "p"
-	chunks := chunkDocument(Document{ID: "my-doc", Content: "abcdefghijklmnop"}, 5, 0)
+	chunks := chunkFixedSize(Document{ID: "my-doc", Content: "abcdefghijklmnop"}, 5, 0)
 
 	if len(chunks) != 4 {
 		t.Fatalf("expected 4 chunks, got %d", len(chunks))
@@ -254,7 +254,7 @@ func TestChunkIDFormat(t *testing.T) {
 }
 
 func TestChunkExactMultiple(t *testing.T) {
-	pass := &IngestPass{ChunkSize: 5, ChunkOverlap: 0}
+	pass := &IngestPass{Chunker: &FixedSizeChunker{Size: 5, Overlap: 0}}
 
 	content := "abcdefghij" // 10 chars = exactly 2 chunks of 5
 	output, err := pass.Execute(context.Background(), &PassInput{
@@ -278,7 +278,7 @@ func TestChunkExactMultiple(t *testing.T) {
 }
 
 func TestChunkPreservesSourceAndMetadata(t *testing.T) {
-	pass := &IngestPass{ChunkSize: 5, ChunkOverlap: 0}
+	pass := &IngestPass{Chunker: &FixedSizeChunker{Size: 5, Overlap: 0}}
 
 	output, err := pass.Execute(context.Background(), &PassInput{
 		Documents: []Document{
@@ -305,7 +305,7 @@ func TestChunkPreservesSourceAndMetadata(t *testing.T) {
 }
 
 func TestChunkEmptyInput(t *testing.T) {
-	pass := &IngestPass{ChunkSize: 100, ChunkOverlap: 10}
+	pass := &IngestPass{Chunker: &FixedSizeChunker{Size: 100, Overlap: 10}}
 
 	output, err := pass.Execute(context.Background(), &PassInput{})
 	if err != nil {
@@ -316,5 +316,188 @@ func TestChunkEmptyInput(t *testing.T) {
 	}
 	if output.Processed != 0 {
 		t.Fatalf("expected Processed=0, got %d", output.Processed)
+	}
+}
+
+// --- Sentence Chunker tests ---
+
+func TestSentenceChunkerBasic(t *testing.T) {
+	chunker := &SentenceChunker{Size: 50, Overlap: 0}
+	doc := Document{
+		ID:      "s1",
+		Content: "This is sentence one. This is sentence two. This is sentence three.",
+		Source:  "test",
+	}
+
+	chunks := chunker.Chunk(doc)
+	if len(chunks) < 2 {
+		t.Fatalf("expected at least 2 chunks for 3 sentences with Size=50, got %d", len(chunks))
+	}
+
+	// All chunks should have the sentence strategy metadata
+	for _, c := range chunks {
+		if c.Metadata["_chunk_strategy"] != "sentence" {
+			t.Errorf("expected _chunk_strategy=sentence, got %q", c.Metadata["_chunk_strategy"])
+		}
+	}
+}
+
+func TestSentenceChunkerCJK(t *testing.T) {
+	chunker := &SentenceChunker{Size: 20, Overlap: 0}
+	doc := Document{
+		ID:      "cjk1",
+		Content: "这是第一句话。这是第二句话。这是第三句话。",
+		Source:  "test",
+	}
+
+	chunks := chunker.Chunk(doc)
+	if len(chunks) < 2 {
+		t.Fatalf("expected at least 2 chunks for CJK text with Size=20, got %d", len(chunks))
+	}
+}
+
+func TestSentenceChunkerShortDoc(t *testing.T) {
+	chunker := &SentenceChunker{Size: 500, Overlap: 0}
+	doc := Document{
+		ID:      "short",
+		Content: "Short text.",
+		Source:  "test",
+	}
+
+	chunks := chunker.Chunk(doc)
+	if len(chunks) != 1 || chunks[0].ID != "short" {
+		t.Fatalf("expected 1 unchunked document, got %d chunks", len(chunks))
+	}
+}
+
+func TestSentenceChunkerZeroSize(t *testing.T) {
+	chunker := &SentenceChunker{Size: 0}
+	doc := Document{
+		ID:      "s1",
+		Content: "Some text here.",
+		Source:  "test",
+	}
+
+	chunks := chunker.Chunk(doc)
+	if len(chunks) != 1 || chunks[0].ID != "s1" {
+		t.Fatalf("expected 1 unchunked document when Size=0, got %d chunks", len(chunks))
+	}
+}
+
+func TestSentenceChunkerOversizedSentence(t *testing.T) {
+	// A single sentence longer than Size should be split with fixed-size fallback
+	chunker := &SentenceChunker{Size: 10, Overlap: 0}
+	doc := Document{
+		ID:      "oversize",
+		Content: "This is a very long sentence without any punctuation marks that exceeds the chunk size limit",
+		Source:  "test",
+	}
+
+	chunks := chunker.Chunk(doc)
+	if len(chunks) < 2 {
+		t.Fatalf("expected multiple chunks for oversized content, got %d", len(chunks))
+	}
+}
+
+// --- NewChunker factory tests ---
+
+func TestNewChunkerFixed(t *testing.T) {
+	c := NewChunker("fixed", 512, 64, nil)
+	if _, ok := c.(*FixedSizeChunker); !ok {
+		t.Fatalf("expected FixedSizeChunker, got %T", c)
+	}
+}
+
+func TestNewChunkerSentence(t *testing.T) {
+	c := NewChunker("sentence", 512, 64, nil)
+	if _, ok := c.(*SentenceChunker); !ok {
+		t.Fatalf("expected SentenceChunker, got %T", c)
+	}
+}
+
+func TestNewChunkerSemantic(t *testing.T) {
+	c := NewChunker("semantic", 512, 64, nil) // nil embedder → falls back internally
+	if _, ok := c.(*SemanticChunker); !ok {
+		t.Fatalf("expected SemanticChunker, got %T", c)
+	}
+}
+
+func TestNewChunkerDefault(t *testing.T) {
+	c := NewChunker("", 512, 64, nil)
+	if _, ok := c.(*FixedSizeChunker); !ok {
+		t.Fatalf("expected FixedSizeChunker as default, got %T", c)
+	}
+}
+
+// --- Semantic Chunker tests ---
+
+func TestSemanticChunkerNoEmbedder(t *testing.T) {
+	// Without embedder, should fall back to sentence chunking
+	chunker := &SemanticChunker{Size: 20, Overlap: 0}
+	doc := Document{
+		ID:      "sem1",
+		Content: "First topic paragraph. Second topic paragraph. Third topic paragraph.",
+		Source:  "test",
+	}
+
+	chunks := chunker.Chunk(doc)
+	if len(chunks) < 2 {
+		t.Fatalf("expected at least 2 chunks, got %d", len(chunks))
+	}
+	for _, c := range chunks {
+		if c.Metadata["_chunk_strategy"] != "semantic" {
+			t.Errorf("expected _chunk_strategy=semantic, got %q", c.Metadata["_chunk_strategy"])
+		}
+	}
+}
+
+func TestSemanticChunkerShortDoc(t *testing.T) {
+	chunker := &SemanticChunker{Size: 500, Overlap: 0}
+	doc := Document{
+		ID:      "short",
+		Content: "Short text.",
+		Source:  "test",
+	}
+
+	chunks := chunker.Chunk(doc)
+	if len(chunks) != 1 || chunks[0].ID != "short" {
+		t.Fatalf("expected 1 unchunked document, got %d chunks", len(chunks))
+	}
+}
+
+// --- splitSentences tests ---
+
+func TestSplitSentencesWestern(t *testing.T) {
+	sentences := splitSentences("Hello world. How are you? I am fine!")
+	if len(sentences) != 3 {
+		t.Fatalf("expected 3 sentences, got %d: %v", len(sentences), sentences)
+	}
+}
+
+func TestSplitSentencesCJK(t *testing.T) {
+	sentences := splitSentences("你好世界。我很高兴！真的吗？")
+	if len(sentences) != 3 {
+		t.Fatalf("expected 3 sentences, got %d: %v", len(sentences), sentences)
+	}
+}
+
+func TestSplitSentencesNoPunctuation(t *testing.T) {
+	sentences := splitSentences("no punctuation here")
+	if len(sentences) != 1 {
+		t.Fatalf("expected 1 sentence for text without punctuation, got %d", len(sentences))
+	}
+}
+
+func TestSplitSentencesEmpty(t *testing.T) {
+	sentences := splitSentences("")
+	if len(sentences) != 0 {
+		t.Fatalf("expected 0 sentences for empty text, got %d", len(sentences))
+	}
+}
+
+func TestSplitSentencesMixed(t *testing.T) {
+	sentences := splitSentences("Hello。World! 你好。")
+	if len(sentences) < 3 {
+		t.Fatalf("expected at least 3 sentences for mixed punctuation, got %d: %v", len(sentences), sentences)
 	}
 }

@@ -119,6 +119,9 @@ type CompileConfig struct {
 
 	// Overlap in characters between consecutive chunks (default: 64).
 	ChunkOverlap int `yaml:"chunk_overlap" mapstructure:"chunk_overlap"`
+
+	// Chunk strategy: "fixed" (default), "sentence", "semantic".
+	ChunkStrategy string `yaml:"chunk_strategy" mapstructure:"chunk_strategy"`
 }
 
 // MCPConfig configures the MCP server.
@@ -186,6 +189,7 @@ func DefaultConfig() *Config {
 			MaxRelationDepth:          3,
 			ChunkSize:                 512,
 			ChunkOverlap:              64,
+			ChunkStrategy:             "fixed",
 		},
 		Embedding: EmbeddingConfig{
 			Enabled:   false,

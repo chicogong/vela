@@ -1,6 +1,10 @@
 package compile
 
-import "context"
+import (
+	"context"
+
+	"github.com/chicogong/vela/internal/embedding"
+)
 
 // Pass is a single compilation pass in the 3-Pass pipeline:
 //
@@ -83,6 +87,8 @@ type Options struct {
 	ChunkSize int
 	// Overlap in characters between consecutive chunks (default: 64).
 	ChunkOverlap int
+	// Chunk strategy: "fixed" (default), "sentence", "semantic".
+	ChunkStrategy string
 }
 
 // DefaultOptions returns sensible defaults.
@@ -118,11 +124,19 @@ type Compiler struct {
 }
 
 // NewCompilerWithDeps creates a compiler with injected dependencies for IndexPass.
-func NewCompilerWithDeps(llm LLMClient, opts Options, indexer Indexer, graphUpdater GraphUpdater) *Compiler {
+// The embedder is used by the SemanticChunker when ChunkStrategy is "semantic".
+// Pass nil for embedder to disable semantic chunking (falls back to sentence chunking).
+func NewCompilerWithDeps(llm LLMClient, opts Options, indexer Indexer, graphUpdater GraphUpdater, embedder embedding.Embedder) *Compiler {
+	// Create the appropriate chunker based on strategy
+	var chunker Chunker
+	if opts.ChunkSize > 0 {
+		chunker = NewChunker(opts.ChunkStrategy, opts.ChunkSize, opts.ChunkOverlap, embedder)
+	}
+	// If ChunkSize == 0, chunker remains nil → no chunking
+
 	passes := []Pass{
 		&IngestPass{
-			ChunkSize:    opts.ChunkSize,
-			ChunkOverlap: opts.ChunkOverlap,
+			Chunker: chunker,
 		},
 	}
 	if opts.EnableEnrich {

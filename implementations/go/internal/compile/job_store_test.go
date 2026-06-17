@@ -158,7 +158,7 @@ func TestMemoryJobStoreUpdateProgressNonexistent(t *testing.T) {
 func TestCompilerProgressCallback(t *testing.T) {
 	var progressCalls []string
 
-	compiler := NewCompilerWithDeps(nil, Options{EnableEnrich: false}, &noopIndexer{}, &noopGraphUpdater{})
+	compiler := NewCompilerWithDeps(nil, Options{EnableEnrich: false}, &noopIndexer{}, &noopGraphUpdater{}, nil)
 	compiler.SetProgressFunc(func(step string, processed int) {
 		progressCalls = append(progressCalls, step)
 	})

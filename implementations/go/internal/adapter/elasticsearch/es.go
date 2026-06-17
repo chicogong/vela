@@ -24,6 +24,9 @@ type Adapter struct {
 	password     string
 	indexPrefix  string
 	embeddingDim int
+	// mappingCache tracks which indices have had their mapping ensured,
+	// to avoid redundant PUT _mapping calls on every Ingest.
+	mappingCache map[string]bool
 }
 
 // Config holds Elasticsearch adapter configuration.
@@ -54,6 +57,7 @@ func New(cfg Config) *Adapter {
 		password:     cfg.Password,
 		indexPrefix:  cfg.IndexPrefix,
 		embeddingDim: dim,
+		mappingCache: make(map[string]bool),
 	}
 }
 
@@ -97,43 +101,121 @@ func (a *Adapter) doRequest(ctx context.Context, method, path string, body inter
 	return data, resp.StatusCode, nil
 }
 
-// ensureIndex creates the index with proper mapping if it does not exist.
+// ensureIndex creates the index with proper mapping if it does not exist,
+// then ensures the mapping is up-to-date by calling updateMapping.
+// This two-step approach handles both new and existing indices:
+//   - New index: PUT creates it with the full mapping
+//   - Existing index: 400 from PUT → updateMapping adds any new fields
 func (a *Adapter) ensureIndex(ctx context.Context, collection string) error {
 	idx := a.indexName(collection)
 
-	mapping := map[string]interface{}{
-		"mappings": map[string]interface{}{
-			"properties": map[string]interface{}{
-				"content": map[string]interface{}{
-					"type":     "text",
-					"analyzer": "standard",
-				},
-				"source": map[string]interface{}{
-					"type": "keyword",
-				},
-				"metadata": map[string]interface{}{
-					"type":    "object",
-					"enabled": true,
-				},
-				"embedding": map[string]interface{}{
-					"type":       "dense_vector",
-					"dims":       a.embeddingDim,
-					"index":      true,
-					"similarity": "cosine",
-				},
-			},
-		},
+	// Skip if we've already ensured this index's mapping in this process
+	if a.mappingCache[idx] {
+		return nil
 	}
+
+	// Step 1: Try to create the index with full mapping
+	mapping := a.buildIndexMapping()
 
 	_, statusCode, err := a.doRequest(ctx, "PUT", "/"+idx, mapping)
 	if err != nil {
 		return fmt.Errorf("create index: %w", err)
 	}
-	// 400 = index already exists, which is fine
-	if statusCode >= 300 && statusCode != 400 {
+
+	if statusCode < 300 {
+		// Index created successfully — mapping is already set
+		a.mappingCache[idx] = true
+		return nil
+	}
+
+	if statusCode != 400 {
 		return fmt.Errorf("create index failed: status %d", statusCode)
 	}
+
+	// 400 = index already exists — need to update mapping
+	if err := a.updateMapping(ctx, collection); err != nil {
+		return fmt.Errorf("update mapping for existing index: %w", err)
+	}
+
+	a.mappingCache[idx] = true
 	return nil
+}
+
+// updateMapping updates the mapping of an existing index using PUT /{index}/_mapping.
+// This allows adding new fields (e.g. chunk metadata) without recreating the index.
+// Note: ES only allows adding new fields to existing mappings, not changing existing ones.
+func (a *Adapter) updateMapping(ctx context.Context, collection string) error {
+	idx := a.indexName(collection)
+
+	newProperties := a.buildMappingProperties()
+
+	updateBody := map[string]interface{}{
+		"properties": newProperties,
+	}
+
+	_, statusCode, err := a.doRequest(ctx, "PUT", "/"+idx+"/_mapping", updateBody)
+	if err != nil {
+		return fmt.Errorf("update mapping: %w", err)
+	}
+	if statusCode >= 300 {
+		return fmt.Errorf("update mapping failed: status %d", statusCode)
+	}
+	return nil
+}
+
+// buildIndexMapping returns the full index creation body with settings + mappings.
+func (a *Adapter) buildIndexMapping() map[string]interface{} {
+	return map[string]interface{}{
+		"mappings": map[string]interface{}{
+			"properties": a.buildMappingProperties(),
+		},
+	}
+}
+
+// buildMappingProperties returns the properties map for ES index mapping.
+// Includes base fields (content, source, metadata, embedding) and
+// chunk metadata sub-fields with explicit types to prevent ES dynamic
+// mapping from inferring wrong types.
+func (a *Adapter) buildMappingProperties() map[string]interface{} {
+	props := map[string]interface{}{
+		"content": map[string]interface{}{
+			"type":     "text",
+			"analyzer": "standard",
+		},
+		"source": map[string]interface{}{
+			"type": "keyword",
+		},
+		"metadata": map[string]interface{}{
+			"type":    "object",
+			"enabled": true,
+			"properties": map[string]interface{}{
+				// Chunk metadata — explicit keyword types prevent ES from
+				// inferring integer/date types that would break range queries.
+				"_parent_id": map[string]interface{}{
+					"type":  "keyword",
+				},
+				"_chunk_index": map[string]interface{}{
+					"type": "keyword",
+				},
+				"_chunk_strategy": map[string]interface{}{
+					"type":  "keyword",
+				},
+				"_chunk_size": map[string]interface{}{
+					"type":  "keyword",
+				},
+				"_chunk_offset": map[string]interface{}{
+					"type":  "keyword",
+				},
+			},
+		},
+		"embedding": map[string]interface{}{
+			"type":       "dense_vector",
+			"dims":       a.embeddingDim,
+			"index":      true,
+			"similarity": "cosine",
+		},
+	}
+	return props
 }
 
 // Search executes a search against Elasticsearch.

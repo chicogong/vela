@@ -326,7 +326,7 @@ func (c *LocalClient) Compile(ctx context.Context, p *CompileParams) (*CompileRe
 			embedder: embedder,
 		}
 
-		compiler := compile.NewCompilerWithDeps(llmForCompile, optsCopy, indexer, graphUpdater)
+		compiler := compile.NewCompilerWithDeps(llmForCompile, optsCopy, indexer, graphUpdater, embedder)
 
 		// 3. Run compilation pipeline with actual documents
 		jobStore.UpdateProgress(jobID, "compiling", 0)

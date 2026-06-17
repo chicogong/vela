@@ -15,31 +15,78 @@ import (
 
 // fakeESServer simulates Elasticsearch REST API for testing.
 type fakeESServer struct {
-	server   *httptest.Server
-	indices  map[string]map[string]map[string]interface{} // index → id → doc source
-	nextSeq  int64
-	bulkReqs int64
+	server       *httptest.Server
+	indices      map[string]map[string]map[string]interface{} // index → id → doc source
+	mappings     map[string]map[string]interface{}            // index → mapping properties
+	nextSeq      int64
+	bulkReqs     int64
+	mappingReqs  int64 // count of PUT _mapping requests
 }
 
 func newFakeESServer() *fakeESServer {
 	f := &fakeESServer{
-		indices: make(map[string]map[string]map[string]interface{}),
+		indices:  make(map[string]map[string]map[string]interface{}),
+		mappings: make(map[string]map[string]interface{}),
 	}
 	mux := http.NewServeMux()
 
 	// PUT /{index} — create index
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		path := strings.Trim(r.URL.Path, "/")
+		parts := strings.Split(path, "/")
+
 		switch r.Method {
 		case http.MethodPut:
-			// Create index
-			idx := strings.Trim(r.URL.Path, "/")
-			if _, ok := f.indices[idx]; !ok {
+			if len(parts) == 1 {
+				// PUT /{index} — create index
+				idx := parts[0]
+				if _, ok := f.indices[idx]; ok {
+					// Index already exists
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(400)
+					json.NewEncoder(w).Encode(map[string]interface{}{
+						"error": map[string]interface{}{
+							"type": "resource_already_exists_exception",
+						},
+					})
+					return
+				}
 				f.indices[idx] = make(map[string]map[string]interface{})
+				// Parse mapping from request body
+				var body map[string]interface{}
+				if err := json.NewDecoder(r.Body).Decode(&body); err == nil {
+					if mappings, ok := body["mappings"].(map[string]interface{}); ok {
+						if props, ok := mappings["properties"].(map[string]interface{}); ok {
+							f.mappings[idx] = props
+						}
+					}
+				}
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(map[string]interface{}{
+					"acknowledged": true,
+				})
+			} else if len(parts) == 2 && parts[1] == "_mapping" {
+				// PUT /{index}/_mapping — update mapping
+				idx := parts[0]
+				atomic.AddInt64(&f.mappingReqs, 1)
+				var body map[string]interface{}
+				if err := json.NewDecoder(r.Body).Decode(&body); err == nil {
+					if props, ok := body["properties"].(map[string]interface{}); ok {
+						if f.mappings[idx] == nil {
+							f.mappings[idx] = make(map[string]interface{})
+						}
+						for k, v := range props {
+							f.mappings[idx][k] = v
+						}
+					}
+				}
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(map[string]interface{}{
+					"acknowledged": true,
+				})
+			} else {
+				w.WriteHeader(404)
 			}
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]interface{}{
-				"acknowledged": true,
-			})
 
 		case http.MethodPost:
 			path := r.URL.Path
@@ -1047,5 +1094,212 @@ func TestSearchHybridWithEmbedding(t *testing.T) {
 	}
 	if sr.Total < 1 {
 		t.Fatalf("expected at least 1 result, got %d", sr.Total)
+	}
+}
+
+// --- Mapping Dynamic Management Tests ---
+
+func TestEnsureIndexCreatesWithMapping(t *testing.T) {
+	fake := newFakeESServer()
+	defer fake.close()
+
+	a := New(Config{
+		Addresses:    []string{fake.url()},
+		IndexPrefix:  "test_",
+		EmbeddingDim: 768,
+	})
+
+	ctx := context.Background()
+	err := a.ensureIndex(ctx, "mycol")
+	if err != nil {
+		t.Fatalf("ensureIndex: %v", err)
+	}
+
+	idx := a.indexName("mycol")
+	if _, ok := fake.indices[idx]; !ok {
+		t.Fatal("expected index to be created in fake ES")
+	}
+
+	// Verify mapping was set with correct properties
+	mapping, ok := fake.mappings[idx]
+	if !ok {
+		t.Fatal("expected mapping to be set on index creation")
+	}
+
+	// Check embedding dims
+	emb, ok := mapping["embedding"].(map[string]interface{})
+	if !ok {
+		t.Fatal("expected embedding in mapping")
+	}
+	if emb["dims"] != float64(768) {
+		t.Errorf("expected embedding dims=768, got %v", emb["dims"])
+	}
+
+	// Check metadata has sub-field mappings
+	md, ok := mapping["metadata"].(map[string]interface{})
+	if !ok {
+		t.Fatal("expected metadata in mapping")
+	}
+	mdProps, ok := md["properties"].(map[string]interface{})
+	if !ok {
+		t.Fatal("expected metadata.properties in mapping")
+	}
+	if _, ok := mdProps["_chunk_strategy"]; !ok {
+		t.Error("expected _chunk_strategy in metadata mapping")
+	}
+	if _, ok := mdProps["_parent_id"]; !ok {
+		t.Error("expected _parent_id in metadata mapping")
+	}
+}
+
+func TestEnsureIndexExistingUpdatesMapping(t *testing.T) {
+	fake := newFakeESServer()
+	defer fake.close()
+
+	a := New(Config{
+		Addresses:    []string{fake.url()},
+		IndexPrefix:  "test_",
+		EmbeddingDim: 512,
+	})
+
+	ctx := context.Background()
+
+	// First ingest creates the index
+	err := a.ensureIndex(ctx, "col1")
+	if err != nil {
+		t.Fatalf("first ensureIndex: %v", err)
+	}
+
+	// Clear the mapping cache to simulate a second process encountering existing index
+	a.mappingCache = make(map[string]bool)
+
+	// Second ensureIndex should detect existing index and call updateMapping
+	err = a.ensureIndex(ctx, "col1")
+	if err != nil {
+		t.Fatalf("second ensureIndex (existing index): %v", err)
+	}
+
+	// Should have made a PUT _mapping request
+	if atomic.LoadInt64(&fake.mappingReqs) < 1 {
+		t.Error("expected at least 1 PUT _mapping request for existing index")
+	}
+}
+
+func TestEnsureIndexCachedSkipsMapping(t *testing.T) {
+	fake := newFakeESServer()
+	defer fake.close()
+
+	a := New(Config{
+		Addresses:   []string{fake.url()},
+		IndexPrefix: "test_",
+	})
+
+	ctx := context.Background()
+
+	// First call
+	err := a.ensureIndex(ctx, "cached")
+	if err != nil {
+		t.Fatalf("first ensureIndex: %v", err)
+	}
+
+	// Second call should skip (cached)
+	err = a.ensureIndex(ctx, "cached")
+	if err != nil {
+		t.Fatalf("cached ensureIndex: %v", err)
+	}
+
+	// Only 1 index creation should have happened (no _mapping update needed)
+	if len(fake.indices) != 1 {
+		t.Errorf("expected 1 index created, got %d", len(fake.indices))
+	}
+}
+
+func TestBuildMappingProperties(t *testing.T) {
+	a := New(Config{EmbeddingDim: 1024})
+	props := a.buildMappingProperties()
+
+	// Check base fields
+	if _, ok := props["content"]; !ok {
+		t.Error("expected content in mapping properties")
+	}
+	if _, ok := props["source"]; !ok {
+		t.Error("expected source in mapping properties")
+	}
+	if _, ok := props["embedding"]; !ok {
+		t.Error("expected embedding in mapping properties")
+	}
+	if _, ok := props["metadata"]; !ok {
+		t.Error("expected metadata in mapping properties")
+	}
+
+	// Check embedding dims
+	emb := props["embedding"].(map[string]interface{})
+	if emb["dims"] != 1024 {
+		t.Errorf("expected dims=1024, got %v", emb["dims"])
+	}
+	if emb["type"] != "dense_vector" {
+		t.Errorf("expected type=dense_vector, got %v", emb["type"])
+	}
+	if emb["similarity"] != "cosine" {
+		t.Errorf("expected similarity=cosine, got %v", emb["similarity"])
+	}
+
+	// Check metadata sub-field mappings
+	md := props["metadata"].(map[string]interface{})
+	mdProps := md["properties"].(map[string]interface{})
+
+	chunkFields := []string{"_parent_id", "_chunk_index", "_chunk_strategy", "_chunk_size", "_chunk_offset"}
+	for _, field := range chunkFields {
+		f, ok := mdProps[field].(map[string]interface{})
+		if !ok {
+			t.Errorf("expected %s in metadata.properties", field)
+			continue
+		}
+		if f["type"] != "keyword" {
+			t.Errorf("expected %s type=keyword, got %v", field, f["type"])
+		}
+	}
+}
+
+func TestUpdateMappingOnExistingIndex(t *testing.T) {
+	fake := newFakeESServer()
+	defer fake.close()
+
+	a := New(Config{
+		Addresses:    []string{fake.url()},
+		IndexPrefix:  "test_",
+		EmbeddingDim: 256,
+	})
+
+	ctx := context.Background()
+
+	// Manually create index (simulating pre-existing index)
+	idx := a.indexName("existing")
+	fake.indices[idx] = make(map[string]map[string]interface{})
+	fake.mappings[idx] = map[string]interface{}{
+		"content":  map[string]interface{}{"type": "text"},
+		"source":   map[string]interface{}{"type": "keyword"},
+		"metadata": map[string]interface{}{"type": "object", "enabled": true},
+		"embedding": map[string]interface{}{"type": "dense_vector", "dims": 128}, // old dims
+	}
+
+	// ensureIndex should detect existing index and update mapping
+	err := a.ensureIndex(ctx, "existing")
+	if err != nil {
+		t.Fatalf("ensureIndex on existing: %v", err)
+	}
+
+	// Mapping should now have metadata sub-fields
+	mapping := fake.mappings[idx]
+	md, ok := mapping["metadata"].(map[string]interface{})
+	if !ok {
+		t.Fatal("expected metadata mapping after updateMapping")
+	}
+	mdProps, ok := md["properties"].(map[string]interface{})
+	if !ok {
+		t.Fatal("expected metadata.properties after updateMapping")
+	}
+	if _, ok := mdProps["_chunk_strategy"]; !ok {
+		t.Error("expected _chunk_strategy in metadata after updateMapping")
 	}
 }
