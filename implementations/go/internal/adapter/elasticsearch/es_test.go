@@ -15,12 +15,12 @@ import (
 
 // fakeESServer simulates Elasticsearch REST API for testing.
 type fakeESServer struct {
-	server       *httptest.Server
-	indices      map[string]map[string]map[string]interface{} // index → id → doc source
-	mappings     map[string]map[string]interface{}            // index → mapping properties
-	nextSeq      int64
-	bulkReqs     int64
-	mappingReqs  int64 // count of PUT _mapping requests
+	server      *httptest.Server
+	indices     map[string]map[string]map[string]interface{} // index → id → doc source
+	mappings    map[string]map[string]interface{}            // index → mapping properties
+	nextSeq     int64
+	bulkReqs    int64
+	mappingReqs int64 // count of PUT _mapping requests
 }
 
 func newFakeESServer() *fakeESServer {
@@ -864,6 +864,9 @@ func TestUpsert(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
+	if resp.Ingested != 1 {
+		t.Fatalf("expected 1 upserted, got %d", resp.Ingested)
+	}
 
 	idx := a.indexName("docs")
 	content, _ := fake.indices[idx]["d1"]["content"].(string)
@@ -1277,9 +1280,9 @@ func TestUpdateMappingOnExistingIndex(t *testing.T) {
 	idx := a.indexName("existing")
 	fake.indices[idx] = make(map[string]map[string]interface{})
 	fake.mappings[idx] = map[string]interface{}{
-		"content":  map[string]interface{}{"type": "text"},
-		"source":   map[string]interface{}{"type": "keyword"},
-		"metadata": map[string]interface{}{"type": "object", "enabled": true},
+		"content":   map[string]interface{}{"type": "text"},
+		"source":    map[string]interface{}{"type": "keyword"},
+		"metadata":  map[string]interface{}{"type": "object", "enabled": true},
 		"embedding": map[string]interface{}{"type": "dense_vector", "dims": 128}, // old dims
 	}
 

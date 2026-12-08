@@ -30,12 +30,12 @@ func NewChunker(strategy string, chunkSize, chunkOverlap int, embedder embedding
 		return &SentenceChunker{Size: chunkSize, Overlap: chunkOverlap}
 	case "semantic":
 		return &SemanticChunker{
-			Size:      chunkSize,
-			Overlap:   chunkOverlap,
-			Embedder:  embedder,
-			WindowSize: 64,       // small window for similarity comparison
-			Threshold:  -0.3,     // split when similarity drop exceeds this (negative = more splits)
-			MinChunkSize: 128,    // minimum chunk size in chars
+			Size:         chunkSize,
+			Overlap:      chunkOverlap,
+			Embedder:     embedder,
+			WindowSize:   64,   // small window for similarity comparison
+			Threshold:    -0.3, // split when similarity drop exceeds this (negative = more splits)
+			MinChunkSize: 128,  // minimum chunk size in chars
 		}
 	default: // "fixed"
 		return &FixedSizeChunker{Size: chunkSize, Overlap: chunkOverlap}
@@ -87,11 +87,11 @@ func chunkFixedSize(doc Document, chunkSize, overlap int) []Document {
 			Content: string(runes[start:end]),
 			Source:  doc.Source,
 			Metadata: copyMetadata(doc.Metadata, map[string]string{
-				"_parent_id":     doc.ID,
-				"_chunk_index":   fmt.Sprintf("%d", chunkIndex),
+				"_parent_id":      doc.ID,
+				"_chunk_index":    fmt.Sprintf("%d", chunkIndex),
 				"_chunk_strategy": "fixed",
-				"_chunk_size":    fmt.Sprintf("%d", chunkSize),
-				"_chunk_offset":  fmt.Sprintf("%d", start),
+				"_chunk_size":     fmt.Sprintf("%d", chunkSize),
+				"_chunk_offset":   fmt.Sprintf("%d", start),
 			}),
 		}
 		chunks = append(chunks, chunk)
@@ -179,7 +179,7 @@ func (c *SentenceChunker) Chunk(doc Document) []Document {
 	var chunks []Document
 	var currentBuf strings.Builder
 	chunkIndex := 0
-	offset := 0 // rune offset into original content
+	offset := 0         // rune offset into original content
 	lastChunkTail := "" // for overlap
 
 	for _, sent := range sentences {
@@ -192,7 +192,6 @@ func (c *SentenceChunker) Chunk(doc Document) []Document {
 				chunkIndex++
 				content := currentBuf.String()
 				chunks = append(chunks, makeChunk(doc, chunkIndex, content, offset, "sentence"))
-				lastChunkTail = tailRunes(content, c.Overlap)
 				currentBuf.Reset()
 				offset += len([]rune(content))
 			}
@@ -258,12 +257,12 @@ func (c *SentenceChunker) Chunk(doc Document) []Document {
 //
 // If no Embedder is configured, it falls back to SentenceChunker.
 type SemanticChunker struct {
-	Size       int                 // max chunk size in characters
-	Overlap    int                 // overlap between consecutive chunks
-	Embedder   embedding.Embedder  // embedding model for boundary detection
-	WindowSize int                 // small window size for similarity comparison (default: 64)
-	Threshold  float64             // similarity drop threshold (default: -0.3, negative = more splits)
-	MinChunkSize int              // minimum chunk size in characters (default: 128)
+	Size         int                // max chunk size in characters
+	Overlap      int                // overlap between consecutive chunks
+	Embedder     embedding.Embedder // embedding model for boundary detection
+	WindowSize   int                // small window size for similarity comparison (default: 64)
+	Threshold    float64            // similarity drop threshold (default: -0.3, negative = more splits)
+	MinChunkSize int                // minimum chunk size in characters (default: 128)
 }
 
 func (c *SemanticChunker) Chunk(doc Document) []Document {
@@ -401,7 +400,7 @@ func (c *SemanticChunker) findSplitPoints(similarities []float64, totalRunes, wi
 
 	// Find points where similarity drops below threshold relative to average
 	type valley struct {
-		index int    // index in similarities array
+		index int     // index in similarities array
 		score float64 // how much below average
 	}
 	var valleys []valley
@@ -493,9 +492,4 @@ func cosineSim(a, b []float64) float64 {
 		return 0
 	}
 	return dot / (math.Sqrt(normA) * math.Sqrt(normB))
-}
-
-// isSentenceBreak returns true if the rune is a sentence-ending punctuation.
-func isSentenceBreak(r rune) bool {
-	return r == '.' || r == '!' || r == '?' || r == '。' || r == '！' || r == '？'
 }

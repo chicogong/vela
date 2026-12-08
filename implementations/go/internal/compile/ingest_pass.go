@@ -74,9 +74,3 @@ func copyMetadata(src map[string]string, extra map[string]string) map[string]str
 	}
 	return m
 }
-
-// chunkDocument splits a document into overlapping fixed-size chunks.
-// Deprecated: Use FixedSizeChunker.Chunk() or chunkFixedSize() instead.
-func chunkDocument(doc Document, chunkSize, overlap int) []Document {
-	return chunkFixedSize(doc, chunkSize, overlap)
-}

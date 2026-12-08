@@ -39,10 +39,10 @@ type BEIRQrel struct {
 // Unlike the basic Dataset, this includes the actual corpus documents so the
 // evaluation pipeline can ingest them before running queries.
 type BEIRDataset struct {
-	Name     string
-	Corpus   []BEIRDocument
-	Queries  []Query
-	Qrels    []BEIRQrel
+	Name    string
+	Corpus  []BEIRDocument
+	Queries []Query
+	Qrels   []BEIRQrel
 }
 
 // LoadBEIRDataset loads a BEIR-format dataset from a directory.

@@ -153,7 +153,7 @@ func TestChunkMultipleDocuments(t *testing.T) {
 
 	output, err := pass.Execute(context.Background(), &PassInput{
 		Documents: []Document{
-			{ID: "a", Content: "abcde"},     // exactly fits, no chunking
+			{ID: "a", Content: "abcde"},      // exactly fits, no chunking
 			{ID: "b", Content: "abcdefghij"}, // 10 chars, needs chunking
 		},
 	})

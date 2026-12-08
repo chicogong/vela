@@ -27,11 +27,11 @@ BEIR datasets (auto-ingest corpus before evaluation):
 }
 
 var (
-	evalDataset string
-	evalOutput  string
-	evalCompare bool
-	evalBEIRDir string
-	evalLimit   int
+	evalDataset  string
+	evalOutput   string
+	evalCompare  bool
+	evalBEIRDir  string
+	evalLimit    int
 	evalNoIngest bool
 )
 

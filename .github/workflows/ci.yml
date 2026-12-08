@@ -18,7 +18,7 @@ jobs:
         working-directory: implementations/go
     strategy:
       matrix:
-        go: ['1.23', '1.24']
+        go: ['1.25', '1.26']
     steps:
       - uses: actions/checkout@v4
 
@@ -52,7 +52,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.25'
           cache-dependency-path: implementations/go/go.sum
 
       - name: Generate coverage
@@ -79,7 +79,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.25'
           cache-dependency-path: implementations/go/go.sum
 
       - name: golangci-lint

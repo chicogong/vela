@@ -241,10 +241,10 @@ func (s *compileService) GetStatus(ctx context.Context, req *pb.CompileStatusReq
 	}
 
 	return &pb.CompileStatus{
-		Phase:           phase,
-		Progress:        progress,
-		DocsProcessed:   int64(job.Processed),
-		DocsTotal:       int64(job.Total),
+		Phase:            phase,
+		Progress:         progress,
+		DocsProcessed:    int64(job.Processed),
+		DocsTotal:        int64(job.Total),
 		EntitiesEnriched: int64(job.Entities),
 	}, nil
 }

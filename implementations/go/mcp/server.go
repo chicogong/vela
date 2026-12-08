@@ -575,7 +575,9 @@ func (s *Server) ServeSSE(ctx context.Context, addr string) error {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		httpServer.Shutdown(shutdownCtx)
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			log.Printf("MCP SSE server shutdown error: %v", err)
+		}
 
 		// Close all sessions.
 		sessions.mu.Lock()

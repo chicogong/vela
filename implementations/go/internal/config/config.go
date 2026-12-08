@@ -14,7 +14,7 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	HTTPPort int  `yaml:"http_port" mapstructure:"http_port"`
+	HTTPPort int        `yaml:"http_port" mapstructure:"http_port"`
 	GRPC     GRPCConfig `yaml:"grpc" mapstructure:"grpc"`
 }
 

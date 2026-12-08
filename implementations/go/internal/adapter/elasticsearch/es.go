@@ -192,19 +192,19 @@ func (a *Adapter) buildMappingProperties() map[string]interface{} {
 				// Chunk metadata — explicit keyword types prevent ES from
 				// inferring integer/date types that would break range queries.
 				"_parent_id": map[string]interface{}{
-					"type":  "keyword",
+					"type": "keyword",
 				},
 				"_chunk_index": map[string]interface{}{
 					"type": "keyword",
 				},
 				"_chunk_strategy": map[string]interface{}{
-					"type":  "keyword",
+					"type": "keyword",
 				},
 				"_chunk_size": map[string]interface{}{
-					"type":  "keyword",
+					"type": "keyword",
 				},
 				"_chunk_offset": map[string]interface{}{
-					"type":  "keyword",
+					"type": "keyword",
 				},
 			},
 		},

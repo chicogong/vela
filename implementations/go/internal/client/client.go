@@ -73,7 +73,7 @@ type FindParams struct {
 
 type Filter struct {
 	Field string `json:"field"`
-	Op    string `json:"op"`    // "eq", "neq", "gt", "gte", "lt", "lte", "in", "contains"
+	Op    string `json:"op"` // "eq", "neq", "gt", "gte", "lt", "lte", "in", "contains"
 	Value string `json:"value"`
 }
 
@@ -118,7 +118,7 @@ type CompileStatusParams struct {
 type CompileStatusResult struct {
 	JobID      string `json:"job_id"`
 	Collection string `json:"collection"`
-	Status     string `json:"status"` // "pending", "running", "completed", "failed"
+	Status     string `json:"status"`             // "pending", "running", "completed", "failed"
 	Progress   string `json:"progress,omitempty"` // current step: "reading", "compiling", "completed"
 	Processed  int    `json:"processed"`
 	Total      int    `json:"total"` // total documents to process
