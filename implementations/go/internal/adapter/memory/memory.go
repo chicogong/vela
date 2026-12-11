@@ -2,22 +2,29 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/chicogong/vela/internal/adapter"
 	"github.com/chicogong/vela/internal/search"
 )
 
-// Adapter is an in-memory storage adapter for local development and testing.
-// Implements real BM25 scoring (Okapi BM25) with IDF, TF saturation, and
-// document length normalization — behavior closely matches Elasticsearch BM25.
+// Adapter is an in-memory storage adapter for local development, testing,
+// and lightweight embedded deployments.
+// Implements real Okapi BM25 scoring with IDF, TF saturation, document length
+// normalization, and bilingual (Latin + CJK unigram/bigram) tokenization,
+// with optional atomic JSON file persistence.
 type Adapter struct {
-	mu   sync.RWMutex
-	docs map[string]map[string]*adapter.Document // collection → id → doc
+	mu          sync.RWMutex
+	docs        map[string]map[string]*adapter.Document // collection → id → doc
+	persistPath string
 
 	// BM25 parameters (same defaults as Elasticsearch/Lucene)
 	bm25K1 float64 // term frequency saturation (default 1.2)
@@ -31,6 +38,64 @@ func New() *Adapter {
 		bm25K1: 1.2,
 		bm25B:  0.75,
 	}
+}
+
+// NewWithPersistence creates an Adapter backed by an atomic JSON snapshot file.
+// If path already exists, existing collections and documents are hydrated on startup.
+func NewWithPersistence(path string) (*Adapter, error) {
+	a := New()
+	a.persistPath = path
+	if err := a.Load(path); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	return a, nil
+}
+
+// Save atomically persists all collections and documents to path as JSON.
+func (a *Adapter) Save(path string) error {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.saveLocked(path)
+}
+
+func (a *Adapter) saveLocked(path string) error {
+	if path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return fmt.Errorf("create persistence dir: %w", err)
+	}
+	data, err := json.MarshalIndent(a.docs, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal memory store: %w", err)
+	}
+	tmpPath := fmt.Sprintf("%s.tmp.%d", path, os.Getpid())
+	if err := os.WriteFile(tmpPath, data, 0644); err != nil {
+		return fmt.Errorf("write temp store: %w", err)
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("commit store file: %w", err)
+	}
+	return nil
+}
+
+// Load hydrates collections and documents from a JSON file created by Save.
+func (a *Adapter) Load(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	loaded := make(map[string]map[string]*adapter.Document)
+	if len(strings.TrimSpace(string(data))) > 0 {
+		if err := json.Unmarshal(data, &loaded); err != nil {
+			return fmt.Errorf("unmarshal memory store %s: %w", path, err)
+		}
+	}
+	a.mu.Lock()
+	a.docs = loaded
+	a.mu.Unlock()
+	return nil
 }
 
 func (a *Adapter) Search(_ context.Context, req *adapter.SearchRequest) (*adapter.SearchResponse, error) {
@@ -159,7 +224,7 @@ func (a *Adapter) bm25Search(collection map[string]*adapter.Document, req *adapt
 				ID:       doc.ID,
 				Content:  doc.Content,
 				Score:    score,
-				Metadata: doc.Metadata,
+				Metadata: cloneMetadata(doc.Metadata),
 				Source:   doc.Source,
 			})
 		}
@@ -167,21 +232,56 @@ func (a *Adapter) bm25Search(collection map[string]*adapter.Document, req *adapt
 	return results
 }
 
-// tokenize splits text into lowercase tokens (whitespace + punctuation).
-// This is a simple tokenizer; for production use a proper analyzer.
+// tokenize splits text into lowercase tokens for both Latin/alphanumeric words
+// and CJK characters (emitting CJK unigrams and contiguous bigrams for strong
+// recall and phrase precision without external segmentation dictionaries).
 func tokenize(text string) []string {
-	text = strings.ToLower(text)
-	// Replace common punctuation with spaces, then split on whitespace.
-	replacer := strings.NewReplacer(
-		",", " ", ".", " ", "!", " ", "?", " ",
-		";", " ", ":", " ", "(", " ", ")", " ",
-		"[", " ", "]", " ", "{", " ", "}", " ",
-		"/", " ", "\\", " ", "\"", " ", "'", " ",
-		"`", " ", "-", " ", "_", " ", "\n", " ",
-		"\r", " ", "\t", " ",
-	)
-	text = replacer.Replace(text)
-	return strings.Fields(text)
+	var tokens []string
+	var latinBuf []rune
+	var cjkBuf []rune
+
+	flushLatin := func() {
+		if len(latinBuf) > 0 {
+			tokens = append(tokens, strings.ToLower(string(latinBuf)))
+			latinBuf = latinBuf[:0]
+		}
+	}
+	flushCJK := func() {
+		if len(cjkBuf) == 0 {
+			return
+		}
+		for _, r := range cjkBuf {
+			tokens = append(tokens, string(r))
+		}
+		for i := 0; i+1 < len(cjkBuf); i++ {
+			tokens = append(tokens, string(cjkBuf[i:i+2]))
+		}
+		cjkBuf = cjkBuf[:0]
+	}
+
+	for _, r := range text {
+		switch {
+		case isCJKRune(r):
+			flushLatin()
+			cjkBuf = append(cjkBuf, r)
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			flushCJK()
+			latinBuf = append(latinBuf, r)
+		default:
+			flushLatin()
+			flushCJK()
+		}
+	}
+	flushLatin()
+	flushCJK()
+	return tokens
+}
+
+func isCJKRune(r rune) bool {
+	return unicode.Is(unicode.Han, r) ||
+		unicode.Is(unicode.Hiragana, r) ||
+		unicode.Is(unicode.Katakana, r) ||
+		unicode.Is(unicode.Hangul, r)
 }
 
 func (a *Adapter) knnSearch(collection map[string]*adapter.Document, req *adapter.SearchRequest) []adapter.ScoredDoc {
@@ -198,7 +298,7 @@ func (a *Adapter) knnSearch(collection map[string]*adapter.Document, req *adapte
 					ID:       doc.ID,
 					Content:  doc.Content,
 					Score:    sim,
-					Metadata: doc.Metadata,
+					Metadata: cloneMetadata(doc.Metadata),
 					Source:   doc.Source,
 				})
 			}
@@ -236,9 +336,15 @@ func (a *Adapter) Ingest(_ context.Context, req *adapter.IngestRequest) (*adapte
 
 	for _, doc := range req.Documents {
 		if req.Upsert || a.docs[req.Collection][doc.ID] == nil {
-			a.docs[req.Collection][doc.ID] = &doc
+			a.docs[req.Collection][doc.ID] = cloneDocument(doc)
 			ids = append(ids, doc.ID)
 			ingested++
+		}
+	}
+
+	if ingested > 0 && a.persistPath != "" {
+		if err := a.saveLocked(a.persistPath); err != nil {
+			return nil, fmt.Errorf("persist after ingest: %w", err)
 		}
 	}
 
@@ -265,10 +371,21 @@ func (a *Adapter) Delete(_ context.Context, req *adapter.DeleteRequest) (*adapte
 		}
 	}
 
+	if deleted > 0 && a.persistPath != "" {
+		if err := a.saveLocked(a.persistPath); err != nil {
+			return nil, fmt.Errorf("persist after delete: %w", err)
+		}
+	}
+
 	return &adapter.DeleteResponse{Deleted: deleted}, nil
 }
 
 func (a *Adapter) Close() error {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.persistPath != "" {
+		return a.saveLocked(a.persistPath)
+	}
 	return nil
 }
 
@@ -284,7 +401,7 @@ func (a *Adapter) ListDocuments(_ context.Context, collection string, limit int)
 
 	docs := make([]adapter.Document, 0, len(coll))
 	for _, doc := range coll {
-		docs = append(docs, *doc)
+		docs = append(docs, *cloneDocument(*doc))
 		if limit > 0 && len(docs) >= limit {
 			break
 		}
@@ -306,6 +423,27 @@ func (a *Adapter) Stats() map[string]int {
 
 // Ensure Adapter implements adapter.Adapter interface.
 var _ adapter.Adapter = (*Adapter)(nil)
+
+func cloneDocument(doc adapter.Document) *adapter.Document {
+	cp := doc
+	cp.Metadata = cloneMetadata(doc.Metadata)
+	if len(doc.Embedding) > 0 {
+		cp.Embedding = make([]float64, len(doc.Embedding))
+		copy(cp.Embedding, doc.Embedding)
+	}
+	return &cp
+}
+
+func cloneMetadata(m map[string]string) map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	cp := make(map[string]string, len(m))
+	for k, v := range m {
+		cp[k] = v
+	}
+	return cp
+}
 
 // applyFilters returns a filtered copy of the collection that matches all filters.
 func (a *Adapter) applyFilters(collection map[string]*adapter.Document, filters []adapter.Filter) map[string]*adapter.Document {
